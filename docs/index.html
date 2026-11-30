@@ -324,7 +324,7 @@ body.lock{overflow:hidden}
       <h2 id="listTitle">단지</h2>
       <button type="button" class="btn" id="expCsv">CSV 내보내기</button>
     </div>
-    <p class="faint" style="font-size:12px;margin:-4px 0 8px">방·욕실의 * 는 전용면적·준공연도로 추정한 값입니다. 단지를 눌러 실제 구조로 고칠 수 있습니다.</p>
+    <p class="faint" style="font-size:12px;margin:-4px 0 8px">방·욕실에 * 가 붙은 값은 전용면적·준공연도로 추정한 것이고, * 없는 값은 출처를 확인했거나 직접 입력한 값입니다.</p>
     <div class="cx cx-th" aria-hidden="true"><span>단지</span><span class="r">최근 거래</span><span class="r">평당가</span><span>1년 흐름</span><span></span></div>
     <div id="list"></div>
     <button type="button" class="more hide" id="moreBtn">더 보기</button>
@@ -461,7 +461,7 @@ body.lock{overflow:hidden}
         <select class="in" id="rmRooms" aria-label="방 개수"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select><span class="mute">방</span>
         <select class="in" id="rmBaths" aria-label="욕실 개수"><option>1</option><option>2</option><option>3</option><option>4</option></select><span class="mute">욕실</span>
         <button type="button" class="btn pri" id="rmSave">저장</button>
-        <button type="button" class="btn" id="rmReset">추정값으로</button>
+        <button type="button" class="btn" id="rmReset">직접 입력 지우기</button>
       </div>
       <div class="seg" id="sTypes" style="margin-top:14px"></div>
       <div class="hist"><svg id="sHist" role="img" aria-label="거래가 추이"></svg></div>
@@ -564,9 +564,25 @@ function roomsEst(area, by) {
   if (area < 136) return { r: "4", b: "2" };
   return { r: "4~5", b: "2~3" };
 }
-function roomsOf(key, area, by) {
-  const m = roomsMine[`${key}|${Math.floor(area)}`];
-  return m ? { r: String(m[0]), b: String(m[1]), mine: true } : { ...roomsEst(area, by), mine: false };
+// 확인된 값: 저장소 data/rooms.json (출처 확인한 값만) — 모든 기기 공통
+let roomsVerified = new Map();
+async function loadRooms() {
+  if (location.protocol === "file:") return;
+  try {
+    const r = await fetch("./data/rooms.json", { cache: "no-cache" });
+    if (!r.ok) return;
+    const j = await r.json();
+    roomsVerified = new Map((j.items || []).filter(i => i && i.apt && i.rooms && i.baths).map(i => [`${i.sgg}|${i.umd}|${i.apt}|${Math.floor(+i.area)}`, i]));
+  } catch (e) { /* 없으면 추정만 */ }
+}
+// 우선순위: 내가 직접 입력 > 출처 확인값 > 면적·준공연도 추정
+function roomsOf(t, area, by) {
+  const a = Math.floor(area);
+  const m = roomsMine[`${t.key}|${a}`];
+  if (m) return { r: String(m[0]), b: String(m[1]), src: "mine" };
+  const v = roomsVerified.get(`${t.sgg}|${t.umd}|${t.apt}|${a}`);
+  if (v) return { r: String(v.rooms), b: String(v.baths), src: "ok", from: v.src, url: v.url };
+  return { ...roomsEst(area, by), src: "est" };
 }
 const roomsText = o => `방${o.r} · 욕실${o.b}`;
 function regionNote(t) {
@@ -814,7 +830,7 @@ function rowHtml(c) {
   const dl = d == null ? `<span class="dl faint">첫 거래</span>` : Math.abs(d) < 0.005 ? `<span class="dl faint">보합</span>` : `<span class="dl ${d > 0 ? "up" : "dn"}">${d > 0 ? "▲" : "▼"} ${eokFull(Math.abs(d))}</span>`;
   return `<div class="cx" role="button" tabindex="0" data-open="${esc(c.key)}">
     <div><div class="nm">${esc(c.apt)}</div><div class="sub">${esc(c.umd)} · ${esc(SGG[c.sgg] || "")} · ${c.by ? esc(c.by) + "년" : "준공 미상"} · ${c.inb.length}건</div></div>
-    <div class="c-pr r"><div class="pr">${eok(l.p)}</div><div class="sub num">${Math.floor(l.area)}㎡ · ${(o => `방${o.r}·욕${o.b}${o.mine ? "" : "*"}`)(roomsOf(c.key, l.area, l.by))}</div><div class="sub num" style="margin-top:0">${esc(l.d.slice(2).replace(/-/g, "."))} ${dl}</div></div>
+    <div class="c-pr r"><div class="pr">${eok(l.p)}</div><div class="sub num">${Math.floor(l.area)}㎡ · ${(o => `방${o.r}·욕${o.b}${o.src === "est" ? "*" : ""}`)(roomsOf(l, l.area, l.by))}</div><div class="sub num" style="margin-top:0">${esc(l.d.slice(2).replace(/-/g, "."))} ${dl}</div></div>
     <div class="c-pp r num">${Math.round(c.py).toLocaleString()}만</div>
     <div class="c-sp">${spark(KEYMAP.get(c.key) || [], l.area)}</div>
     <button type="button" class="heart" data-fav="${esc(c.key)}" aria-pressed="${fav}" aria-label="${fav ? "관심 해제" : "관심 등록"}"><svg width="20" height="20" viewBox="0 0 24 24" fill="${fav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></button>
@@ -1014,10 +1030,13 @@ function fillSheet(ts) {
   calc();
 }
 function fillRooms(l) {
-  const o = roomsOf(S.sel, l.area, l.by);
+  S.selTrade = l;
+  const o = roomsOf(l, l.area, l.by);
   $("sRooms").textContent = roomsText(o);
-  $("sRoomsSrc").textContent = o.mine ? "직접 확인" : "면적 기준 추정";
-  $("sRoomsSrc").className = o.mine ? "me" : "";
+  const src = $("sRoomsSrc");
+  if (o.src === "ok" && o.url && /^https:\/\//.test(o.url)) { src.innerHTML = `확인됨 · <a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.from || "출처")}</a>`; }
+  else src.textContent = o.src === "mine" ? "직접 입력" : o.src === "ok" ? "확인됨" : "면적 기준 추정";
+  src.className = o.src === "est" ? "" : "me";
   $("rmEdLbl").textContent = `${Math.floor(l.area)}㎡ 실제 구조`;
   $("rmRooms").value = String(parseInt(o.r, 10) || 3);
   $("rmBaths").value = String(parseInt(o.b, 10) || 2);
@@ -1179,11 +1198,11 @@ function bind() {
   $("rmEdit").addEventListener("click", () => $("rmEd").classList.toggle("hide"));
   $("rmSave").addEventListener("click", () => {
     roomsMine[`${S.sel}|${Math.floor(S.selRoomArea)}`] = [+$("rmRooms").value, +$("rmBaths").value];
-    store.set("rooms", roomsMine); fillRooms({ area: S.selRoomArea, by: S.selBy }); render(); toast("방·욕실 구조를 저장했습니다");
+    store.set("rooms", roomsMine); fillRooms(S.selTrade); render(); toast("방·욕실 구조를 저장했습니다");
   });
   $("rmReset").addEventListener("click", () => {
     delete roomsMine[`${S.sel}|${Math.floor(S.selRoomArea)}`];
-    store.set("rooms", roomsMine); fillRooms({ area: S.selRoomArea, by: S.selBy }); render(); toast("추정값으로 되돌렸습니다");
+    store.set("rooms", roomsMine); fillRooms(S.selTrade); render(); toast("직접 입력을 지웠습니다");
   });
   $("sMemoSave").addEventListener("click", () => { const v = $("sMemo").value.trim(); if (v) memos[S.sel] = v; else delete memos[S.sel]; store.set("memos", memos); $("sMemo").blur(); toast("메모를 저장했습니다"); });
   new ResizeObserver(() => { if (!$("sheetWrap").classList.contains("hide")) drawHist((KEYMAP.get(S.sel) || []).filter(t => Math.floor(t.area) === S.selType)); }).observe($("sHist"));
@@ -1200,7 +1219,7 @@ function bind() {
   $("expCsv").addEventListener("click", () => {
     const l = base().filter(inBudget).sort((a, b) => b.d.localeCompare(a.d));
     const head = ["계약일", "권역", "시군구", "법정동", "단지명", "전용면적", "층", "거래가(만원)", "평당가(만원,공급추정)", "준공", "거래유형", "등기일", "방", "욕실", "방욕실출처"];
-    const rows = l.map(t => [t.d, t.zones.map(z => RLABEL[z]).join("/"), SGG[t.sgg], t.umd, t.apt, t.area, t.floor ?? "", Math.round(t.p * 1e4), Math.round(pyPrice(t)), t.by ?? "", t.gbn, t.rg, ...(o => [o.r, o.b, o.mine ? "직접확인" : "추정"])(roomsOf(t.key, t.area, t.by))].map(csvCell).join(","));
+    const rows = l.map(t => [t.d, t.zones.map(z => RLABEL[z]).join("/"), SGG[t.sgg], t.umd, t.apt, t.area, t.floor ?? "", Math.round(t.p * 1e4), Math.round(pyPrice(t)), t.by ?? "", t.gbn, t.rg, ...(o => [o.r, o.b, o.src === "mine" ? "직접입력" : o.src === "ok" ? "확인됨:" + (o.from || "") : "추정"])(roomsOf(t, t.area, t.by))].map(csvCell).join(","));
     saveFile(`부동산레이더_${S.min}-${S.max}억_${new Date().toISOString().slice(0, 10)}.csv`, "﻿" + [head.join(","), ...rows].join("\r\n"), "text/csv;charset=utf-8");
   });
   $("expJson").addEventListener("click", () => saveFile("trades.json", JSON.stringify(toCompact(S.trades, { source: S.meta.source || "부동산 레이더 내보내기" })), "application/json"));
@@ -1268,7 +1287,7 @@ async function boot() {
   const h = location.hash.slice(1); if (VIEWS.includes(h)) S.view = h;
   setData(demoTrades(), { kind: "demo", source: "예시", generatedAt: "" });   // 즉시 화면 표시
   render();
-  await loadData();
+  await Promise.all([loadData(), loadRooms()]);
   // 저장된 관심 단지 중 현재 데이터에 없는 것은 그대로 두되(스냅샷), 오래된 규칙 형식 정리
   render();
   if (!FRAMED && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {});

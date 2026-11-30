@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "note": "단지·전용면적(정수 ㎡)별 방/욕실 수. 출처에서 직접 확인한 값만 넣습니다. apt·umd·sgg는 국토부 실거래 데이터의 표기와 같아야 합니다.",
+  "items": [
+    { "sgg": "41135", "umd": "판교동", "apt": "판교원마을12단지(힐스테이트)", "area": 101, "rooms": 3, "baths": 2, "src": "당근부동산 단지정보(101㎡·38평)", "url": "https://realty.daangn.com/complexes/15127912/reviews", "checked": "2026-11-30" },
+    { "sgg": "11710", "umd": "문정동", "apt": "힐스테이트e편한세상문정", "area": 59, "rooms": 3, "baths": 2, "src": "당근부동산 단지정보(59㎡·25평)", "url": "https://realty.daangn.com/complexes/10664394", "checked": "2026-11-30" }
+  ]
+}
