@@ -76,8 +76,8 @@ h2{font-size:19px;line-height:1.3;margin:0 0 4px;letter-spacing:-.01em}
 .scope-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px 0}
 .scope-head .lg{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-left:auto;flex-wrap:wrap}
 .lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
-.plot{position:relative;height:clamp(300px,52vh,520px)}
-.plot>svg,.plot>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}.plot>canvas{pointer-events:none}
+.plot{position:relative;height:clamp(280px,44vh,440px)}
+.plot>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
 .tip{position:absolute;pointer-events:none;background:#0f0712f0;border:1px solid var(--line2);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4;max-width:240px;transform:translate(-50%,calc(-100% - 12px));opacity:0;transition:opacity .12s}
 .tip.on{opacity:1}
 .tip b{display:block;font-size:14px}
@@ -109,7 +109,7 @@ textarea.in{height:auto;padding:10px 12px;line-height:1.5;resize:vertical}
 .cx-th{font-size:12px;color:var(--faint);min-height:0;padding-top:0;padding-bottom:8px}
 .cx-th:hover{background:none}
 .cx .nm{font-weight:600;font-size:16px;line-height:1.3;word-break:keep-all}
-.cx .sub{font-size:13px;color:var(--mute);margin-top:2px}
+.cx .sub{font-size:13px;color:var(--mute);margin-top:2px;word-break:keep-all}
 .cx .pr{font-family:var(--num);font-weight:600;font-size:18px;text-align:right;white-space:nowrap}
 .cx .r{text-align:right}
 .dl{font-size:12px;font-family:var(--num);white-space:nowrap}
@@ -252,10 +252,10 @@ body.lock{overflow:hidden}
 
     <div class="scope">
       <div class="scope-head">
-        <h2 style="font-size:15px;margin:0">전용면적 × 거래가</h2>
-        <div class="lg"><span><i style="background:var(--rose)"></i>예산 안</span><span><i style="background:var(--dusk);opacity:.6"></i>예산 밖</span><span><i style="background:transparent;border:2px solid #fff"></i>선택 단지</span></div>
+        <h2 style="font-size:15px;margin:0">가격대별 거래 건수</h2>
+        <div class="lg"><span><i style="background:var(--rose)"></i>예산 안</span><span><i style="background:var(--dusk);opacity:.6"></i>예산 밖</span><span class="faint">막대를 누르면 그 가격대 단지만</span></div>
       </div>
-      <div class="plot" id="plot"><svg id="scope" role="img" aria-label="전용면적 대비 거래가 산점도"></svg><canvas id="scopeC" aria-hidden="true"></canvas><div class="tip" id="tip"></div></div>
+      <div class="plot" id="plot"><svg id="scope" role="img" aria-label="면적대별 가격대 거래 건수"></svg><div class="tip" id="tip"></div></div>
     </div>
 
     <div class="ctrl">
@@ -712,9 +712,10 @@ function renderRadar() {
   document.querySelectorAll("#areaSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.a === S.area));
   document.querySelectorAll("#perSeg button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.m === S.months));
 
-  const cx = complexes(inB);
+  const cx = complexes(inB.filter(inBin));
+  const cxAll = S.bin ? complexes(inB) : cx;
   $("fCount").textContent = inB.length.toLocaleString() + "건";
-  $("fCountSub").textContent = `${cx.length}개 단지 · 전체 ${all.length.toLocaleString()}건 중`;
+  $("fCountSub").textContent = `${cxAll.length}개 단지 · 전체 ${all.length.toLocaleString()}건 중`;
   const med = median(inB.map(t => t.p));
   $("fMed").textContent = eok(med);
   const m84 = median(inB.filter(t => t.area >= 80 && t.area <= 86).map(t => t.p));
@@ -739,7 +740,7 @@ function renderRadar() {
   });
   const sorters = { recent: (a, b) => b.last.d.localeCompare(a.last.d), low: (a, b) => a.last.p - b.last.p, py: (a, b) => a.py - b.py, cnt: (a, b) => b.inb.length - a.inb.length, new: (a, b) => (b.by || 0) - (a.by || 0) };
   rows.sort(sorters[S.sort] || sorters.recent);
-  $("listTitle").textContent = `단지 ${rows.length}곳`;
+  $("listTitle").innerHTML = S.bin ? `단지 ${rows.length}곳 <button type="button" class="chip" data-clearbin aria-pressed="true" style="height:32px;margin-left:8px;vertical-align:3px">${esc(BANDS.find(b => b.id === S.bin.band).label)} · ${eok(S.bin.lo)}~${eok(S.bin.lo + S.bin.step)} ✕</button>` : `단지 ${rows.length}곳`;
   const show = rows.slice(0, S.shown);
   $("list").innerHTML = show.length ? show.map(rowHtml).join("") : `<div class="empty">조건에 맞는 거래가 없습니다.<br>예산이나 기간을 넓혀 보세요.<br><button type="button" class="more" data-reset>조건 초기화</button></div>`;
   $("moreBtn").classList.toggle("hide", rows.length <= S.shown);
@@ -750,7 +751,7 @@ function rowHtml(c) {
   const dl = d == null ? `<span class="dl faint">첫 거래</span>` : Math.abs(d) < 0.005 ? `<span class="dl faint">보합</span>` : `<span class="dl ${d > 0 ? "up" : "dn"}">${d > 0 ? "▲" : "▼"} ${eokFull(Math.abs(d))}</span>`;
   return `<div class="cx" role="button" tabindex="0" data-open="${esc(c.key)}">
     <div><div class="nm">${esc(c.apt)}</div><div class="sub">${esc(c.umd)} · ${esc(SGG[c.sgg] || "")} · ${c.by ? esc(c.by) + "년" : "준공 미상"} · ${c.inb.length}건</div></div>
-    <div class="c-pr r"><div class="pr">${eok(l.p)}</div><div class="sub num">${Math.round(l.area)}㎡ · ${esc(l.d.slice(2).replace(/-/g, "."))}</div>${dl}</div>
+    <div class="c-pr r"><div class="pr">${eok(l.p)}</div><div class="sub num">${Math.floor(l.area)}㎡ · ${esc(l.d.slice(2).replace(/-/g, "."))}</div>${dl}</div>
     <div class="c-pp r num">${Math.round(c.py).toLocaleString()}만</div>
     <div class="c-sp">${spark(KEYMAP.get(c.key) || [], l.area)}</div>
     <button type="button" class="heart" data-fav="${esc(c.key)}" aria-pressed="${fav}" aria-label="${fav ? "관심 해제" : "관심 등록"}"><svg width="20" height="20" viewBox="0 0 24 24" fill="${fav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></button>
@@ -767,56 +768,70 @@ function spark(ts, area) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--dusk)" stroke-width="1.6"/><circle cx="${(3 + pts.lastIndexOf(v[v.length - 1]) * (W - 6) / 11).toFixed(1)}" cy="${(H - 4 - (v[v.length - 1] - lo) / rg * (H - 8)).toFixed(1)}" r="2.6" fill="var(--rose)"/></svg>`;
 }
 
-/* ----- 산점도 (실제 픽셀 크기로 그림) ----- */
-let scopePts = [];
+/* ----- 면적대별 가격 분포 (실제 픽셀 크기로 그림) ----- */
+const BANDS = [
+  { id: "s", label: "소형", sub: "60㎡ 미만", f: a => a < 60 },
+  { id: "m", label: "중형", sub: "60~85㎡", f: a => a >= 60 && a <= 85 },
+  { id: "l", label: "대형", sub: "85㎡ 초과", f: a => a > 85 }
+];
+let binTips = [];
+function binOf(t, step) { return Math.floor(t.p / step + 1e-9) * step; }
 function drawScope(trades) {
   const svg = $("scope"), W = svg.clientWidth, H = svg.clientHeight;
   if (!W || !H) return;
-  const narrow = W < 520, pad = { l: narrow ? 38 : 48, r: 14, t: 16, b: 34 };
-  const areas = trades.map(t => t.area), prices = trades.map(t => t.p);
-  let x0 = Math.min(40, ...areas) - 4, x1 = Math.max(150, ...areas) + 6;
-  let y0 = Math.max(0, Math.min(S.min - 3, ...prices) - 0.5), y1 = Math.max(S.max + 3, ...prices) + 0.5;
-  if (x1 - x0 > 220) x1 = x0 + 220;
-  const X = v => pad.l + (v - x0) / (x1 - x0) * (W - pad.l - pad.r), Y = v => H - pad.b - (v - y0) / (y1 - y0) * (H - pad.t - pad.b);
-  const step = (y1 - y0) > 30 ? 10 : 5;
-  let g = "";
-  // 예산 띠
-  g += `<rect x="${pad.l}" y="${Y(S.max)}" width="${W - pad.l - pad.r}" height="${Y(S.min) - Y(S.max)}" fill="#ff8fa3" opacity=".09"/>`;
-  g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(S.max)}" y2="${Y(S.max)}" stroke="#ff8fa3" stroke-opacity=".55" stroke-dasharray="4 4"/><line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(S.min)}" y2="${Y(S.min)}" stroke="#ff8fa3" stroke-opacity=".55" stroke-dasharray="4 4"/>`;
-  g += `<text x="${W - pad.r - 4}" y="${Y(S.max) - 6}" text-anchor="end" fill="#ff8fa3" font-size="12">예산 ${S.min}~${S.max}억</text>`;
-  // y축
-  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity=".06"/><text x="${pad.l - 8}" y="${Y(v) + 4}" text-anchor="end" fill="#9a88a8" font-size="11">${v}억</text>`;
-  // 평형 기준선
-  for (const [a, lb] of [[59, "59㎡"], [84, "84㎡"], [114, "114㎡"]]) if (a > x0 && a < x1) g += `<line x1="${X(a)}" x2="${X(a)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#fff" stroke-opacity=".08"/><text x="${X(a)}" y="${H - pad.b + 18}" text-anchor="middle" fill="#9a88a8" font-size="11">${lb}</text>`;
-  if (!narrow) g += `<text x="${W - pad.r}" y="${H - 6}" text-anchor="end" fill="#9a88a8" font-size="11">전용면적</text>`;
-  if (!trades.length) g += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#c4b5cf" font-size="14">이 조건의 거래가 없습니다</text>`;
-  svg.innerHTML = g;
-  // 점은 캔버스에 한 번에 그림 (거래 수만 건도 빠르게) — 예산 밖 먼저, 예산 안 위에
-  const cv = $("scopeC"), dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-  const ctx = cv.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-  const r = trades.length > 3000 ? (narrow ? 2.4 : 3) : (narrow ? 3.4 : 4.2);
-  scopePts = [];
-  const dot = (t, rr) => { const x = X(Math.min(t.area, x1)), y = Y(t.p); scopePts.push([x, y, t]); ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, 6.2832); };
-  ctx.beginPath(); ctx.fillStyle = "rgba(143,122,168,.38)";
-  for (const t of trades) if (!inBudget(t)) dot(t, r - .5);
-  ctx.fill();
-  ctx.beginPath(); ctx.fillStyle = "rgba(255,143,163,.8)";
-  for (const t of trades) if (inBudget(t)) dot(t, r);
-  ctx.fill();
-  if (S.sel) {
-    ctx.beginPath(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
-    for (const t of trades) if (t.key === S.sel) { const x = X(Math.min(t.area, x1)), y = Y(t.p); ctx.moveTo(x + r + 2.5, y); ctx.arc(x, y, r + 2.5, 0, 6.2832); }
-    ctx.stroke();
+  const narrow = W < 520;
+  const rows = S.area === "all" ? BANDS : BANDS.filter(b => b.id === S.area);
+  const pad = { l: narrow ? 64 : 96, r: 10, t: 10, b: 30 };
+  if (!trades.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#c4b5cf" font-size="14">이 조건의 거래가 없습니다</text>`; binTips = []; return; }
+  // 가격 축: 예산 앞뒤 여유 + 실제 거래 범위 (10~35억 안)
+  const ps = trades.map(t => t.p).sort((a, b) => a - b);
+  const q = f => ps[Math.min(ps.length - 1, Math.floor(ps.length * f))];
+  let lo = Math.max(10, Math.floor(Math.min(S.min - 2, q(0.01)))), hi = Math.min(35, Math.ceil(Math.max(S.max + 2, q(0.99))));
+  const step = hi - lo <= 14 ? 0.5 : 1;
+  const nb = Math.round((hi - lo) / step);
+  const X = v => pad.l + (v - lo) / (hi - lo) * (W - pad.l - pad.r);
+  const rowH = (H - pad.t - pad.b) / rows.length;
+  // 집계
+  const cnt = rows.map(() => new Array(nb).fill(0)), py = rows.map(() => Array.from({ length: nb }, () => []));
+  for (const t of trades) {
+    if (t.p < lo || t.p >= hi) continue;
+    const ri = rows.findIndex(b => b.f(t.area)); if (ri < 0) continue;
+    const bi = Math.min(nb - 1, Math.floor((t.p - lo) / step + 1e-9));
+    cnt[ri][bi]++; py[ri][bi].push(pyPrice(t));
   }
+  const mx = Math.max(1, ...cnt.flat());
+  let g = `<rect x="${X(S.min)}" y="${pad.t}" width="${Math.max(0, X(Math.min(S.max, hi)) - X(Math.max(S.min, lo)))}" height="${H - pad.t - pad.b}" fill="#ff8fa3" opacity=".08"/>`;
+  g += `<text x="${(X(Math.max(S.min, lo)) + X(Math.min(S.max, hi))) / 2}" y="${H - pad.b + 24}" text-anchor="middle" fill="#ff8fa3" font-size="12">예산 ${S.min}~${S.max}억</text>`;
+  // 가격 눈금
+  const tick = hi - lo > 16 ? 5 : 2;
+  for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) {
+    const nearBud = Math.abs(v - S.min) < tick * 0.6 || Math.abs(v - S.max) < tick * 0.6;
+    g += `<line x1="${X(v)}" x2="${X(v)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#fff" stroke-opacity=".06"/>`;
+    if (!nearBud || narrow) g += `<text x="${X(v)}" y="${H - pad.b + 12}" text-anchor="middle" fill="#9a88a8" font-size="11">${v}억</text>`;
+  }
+  binTips = [];
+  rows.forEach((b, ri) => {
+    const top = pad.t + ri * rowH, base = top + rowH - 6, hMax = rowH - 22;
+    const total = cnt[ri].reduce((a, c) => a + c, 0), inb = cnt[ri].reduce((a, c, i) => a + (lo + i * step >= S.min - 1e-9 && lo + (i + 1) * step <= S.max + 1e-9 ? c : 0), 0);
+    g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${base}" y2="${base}" stroke="#fff" stroke-opacity=".14"/>`;
+    g += `<text x="6" y="${top + rowH / 2 - 4}" fill="#fff" font-size="${narrow ? 13 : 14}" font-weight="600">${b.label}</text>`;
+    g += `<text x="6" y="${top + rowH / 2 + 13}" fill="#9a88a8" font-size="11">${narrow ? b.sub.replace("㎡", "") : b.sub}</text>`;
+    if (!narrow) g += `<text x="6" y="${top + rowH / 2 + 29}" fill="#ff8fa3" font-size="11">예산 안 ${inb}건</text>`;
+    for (let i = 0; i < nb; i++) {
+      const v0 = lo + i * step, c = cnt[ri][i];
+      const x = X(v0) + 1, w = Math.max(1, X(v0 + step) - X(v0) - 2), h = c / mx * hMax;
+      const isIn = v0 >= S.min - 1e-9 && v0 + step <= S.max + 1e-9;
+      const sel = S.bin && S.bin.band === b.id && Math.abs(S.bin.lo - v0) < 1e-9 && S.bin.step === step;
+      if (c) g += `<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, w / 3).toFixed(1)}" fill="${isIn ? "#ff8fa3" : "#8f7aa8"}" opacity="${S.bin && !sel ? (isIn ? .45 : .25) : (isIn ? .9 : .5)}"${sel ? ' stroke="#fff" stroke-width="2"' : ""}/>`;
+      if (c) {
+        const k = binTips.push({ band: b.id, lo: v0, step, text: `<b>${b.label} · ${eok(v0)}~${eok(v0 + step)}</b>${c}건 · 평당 중위 ${Math.round(median(py[ri][i])).toLocaleString()}만` }) - 1;
+        g += `<rect data-bin="${k}" x="${(X(v0)).toFixed(1)}" y="${top.toFixed(1)}" width="${(X(v0 + step) - X(v0)).toFixed(1)}" height="${rowH.toFixed(1)}" fill="transparent" style="cursor:pointer"/>`;
+      }
+    }
+  });
+  svg.innerHTML = g;
 }
-function nearest(ev) {
-  const rect = $("scope").getBoundingClientRect(), x = ev.clientX - rect.left, y = ev.clientY - rect.top;
-  let best = null, bd = 26 * 26;
-  for (let i = scopePts.length - 1; i >= 0; i--) { const p = scopePts[i], d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; best = p; } }
-  return best;
-}
+const inBin = t => !S.bin || (BANDS.find(b => b.id === S.bin.band).f(t.area) && t.p >= S.bin.lo - 1e-9 && t.p < S.bin.lo + S.bin.step - 1e-9);
 
 /* ===================================================================== 렌더: 지역 비교 */
 function renderCompare() {
@@ -854,7 +869,7 @@ function renderWatch() {
     const nNew = l && f.seen ? ts.filter(t => t.d > f.seen).length : 0;
     return `<div class="cx" role="button" tabindex="0" data-open="${esc(k)}" style="grid-template-columns:minmax(0,1fr) auto 44px">
       <div><div class="nm">${esc(f.apt)}${nNew ? `<span class="new">NEW ${nNew}</span>` : ""}</div><div class="sub">${esc(f.umd)} · ${esc(SGG[f.sgg] || "")}${memos[k] ? " · 메모 있음" : ""}</div></div>
-      <div class="r">${l ? `<div class="pr">${eok(l.p)}</div><div class="sub num">${Math.round(l.area)}㎡ · ${esc(l.d.slice(2).replace(/-/g, "."))}</div>` : `<div class="sub">현재 데이터에 거래 없음</div>`}</div>
+      <div class="r">${l ? `<div class="pr">${eok(l.p)}</div><div class="sub num">${Math.floor(l.area)}㎡ · ${esc(l.d.slice(2).replace(/-/g, "."))}</div>` : `<div class="sub">현재 데이터에 거래 없음</div>`}</div>
       <button type="button" class="heart" data-fav="${esc(k)}" aria-pressed="true" aria-label="관심 해제"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></button></div>`;
   }).join("") : `<p class="faint">레이더 목록의 하트를 누르면 여기에 모입니다.</p>`;
 }
@@ -1012,23 +1027,24 @@ function toggleFav(key) {
 }
 let rafId = 0;
 function renderSoon() { if (rafId) return; rafId = requestAnimationFrame(() => { rafId = 0; render(); }); }
-function setBudget(a, b) { S.min = Math.min(a, b - 0.5); S.max = Math.max(b, S.min + 0.5); S.shown = CONFIG.PAGE; savePrefs(); renderSoon(); }
-function resetFilters() { S.min = CONFIG.BUDGET[0]; S.max = CONFIG.BUDGET[1]; S.area = "all"; S.months = CONFIG.PERIOD; S.q = ""; S.year = "0"; S.sort = "recent"; $("q").value = ""; $("sort").value = "recent"; $("yearF").value = "0"; S.region = "all"; savePrefs(); render(); }
+function setBudget(a, b) { S.bin = null; S.min = Math.min(a, b - 0.5); S.max = Math.max(b, S.min + 0.5); S.shown = CONFIG.PAGE; savePrefs(); renderSoon(); }
+function resetFilters() { S.bin = null; S.min = CONFIG.BUDGET[0]; S.max = CONFIG.BUDGET[1]; S.area = "all"; S.months = CONFIG.PERIOD; S.q = ""; S.year = "0"; S.sort = "recent"; $("q").value = ""; $("sort").value = "recent"; $("yearF").value = "0"; S.region = "all"; savePrefs(); render(); }
 
 function bind() {
   document.addEventListener("click", e => {
     const t = e.target;
     const g = t.closest("[data-go]"); if (g) { go(g.dataset.go); scrollTo({ top: 0 }); return; }
-    const reg = t.closest("[data-region]"); if (reg) { S.region = reg.dataset.region; S.shown = CONFIG.PAGE; store.set("region", S.region); render(); reg.scrollIntoView({ inline: "nearest", block: "nearest" }); return; }
+    const reg = t.closest("[data-region]"); if (reg) { S.region = reg.dataset.region; S.bin = null; S.shown = CONFIG.PAGE; store.set("region", S.region); render(); reg.scrollIntoView({ inline: "nearest", block: "nearest" }); return; }
     const fv = t.closest("[data-fav]"); if (fv) { e.stopPropagation(); toggleFav(fv.dataset.fav); render(); return; }
     const op = t.closest("[data-open]"); if (op) { openSheet(op.dataset.open); return; }
     const jp = t.closest("[data-jump]"); if (jp) { S.region = jp.dataset.jump; go("radar"); scrollTo({ top: 0 }); return; }
     const ap = t.closest("[data-apply]"); if (ap) { const r = rules.find(x => x.id === ap.dataset.apply); if (r) { S.region = r.region; S.min = Math.min(10, r.max - 0.5); S.max = r.max; S.area = r.area > 85 ? "l" : r.area >= 60 ? "m" : "all"; go("radar"); scrollTo({ top: 0 }); } return; }
     const dr = t.closest("[data-delrule]"); if (dr) { rules = rules.filter(x => x.id !== dr.dataset.delrule); store.set("rules", rules); render(); return; }
     if (t.closest("[data-reset]")) { resetFilters(); return; }
+    if (t.closest("[data-clearbin]")) { S.bin = null; render(); return; }
     const bp = t.closest("#budPre [data-b]"); if (bp) { const [a, b] = bp.dataset.b.split(",").map(Number); setBudget(a, b); return; }
-    const ar = t.closest("#areaSeg [data-a]"); if (ar) { S.area = ar.dataset.a; savePrefs(); render(); return; }
-    const pr = t.closest("#perSeg [data-m]"); if (pr) { S.months = +pr.dataset.m; savePrefs(); render(); return; }
+    const ar = t.closest("#areaSeg [data-a]"); if (ar) { S.area = ar.dataset.a; S.bin = null; savePrefs(); render(); return; }
+    const pr = t.closest("#perSeg [data-m]"); if (pr) { S.months = +pr.dataset.m; S.bin = null; savePrefs(); render(); return; }
     const ty = t.closest("#sTypes [data-type]"); if (ty) { S.selType = +ty.dataset.type; fillSheet(); return; }
   });
   document.addEventListener("keydown", e => {
@@ -1048,12 +1064,21 @@ function bind() {
   const svg = $("scope"), tip = $("tip");
   svg.addEventListener("pointermove", e => {
     if (e.pointerType !== "mouse") return;
-    const p = nearest(e); if (!p) { tip.classList.remove("on"); return; }
-    const t = p[2]; tip.innerHTML = `<b>${esc(t.apt)}</b>${esc(t.umd)} · ${t.area}㎡ · ${t.floor ?? "–"}층<br>${esc(eokFull(t.p))} · ${esc(t.d)}`;
-    tip.style.left = Math.min(Math.max(p[0], 120), svg.clientWidth - 120) + "px"; tip.style.top = p[1] + "px"; tip.classList.add("on");
+    const h = e.target.closest && e.target.closest("[data-bin]"); if (!h) { tip.classList.remove("on"); return; }
+    const bt = binTips[+h.dataset.bin]; if (!bt) return;
+    const r = svg.getBoundingClientRect();
+    tip.innerHTML = bt.text;
+    tip.style.left = Math.min(Math.max(e.clientX - r.left, 110), svg.clientWidth - 110) + "px"; tip.style.top = (e.clientY - r.top) + "px"; tip.classList.add("on");
   });
   svg.addEventListener("pointerleave", () => tip.classList.remove("on"));
-  svg.addEventListener("click", e => { const p = nearest(e); if (p) openSheet(p[2].key); });
+  svg.addEventListener("click", e => {
+    const h = e.target.closest("[data-bin]"); if (!h) return;
+    const bt = binTips[+h.dataset.bin]; if (!bt) return;
+    const same = S.bin && S.bin.band === bt.band && S.bin.lo === bt.lo && S.bin.step === bt.step;
+    S.bin = same ? null : { band: bt.band, lo: bt.lo, step: bt.step };
+    S.shown = CONFIG.PAGE; tip.classList.remove("on"); render();
+    if (S.bin) { toast(`${BANDS.find(b => b.id === bt.band).label} ${eok(bt.lo)}~${eok(bt.lo + bt.step)} 단지만 표시`); $("listTitle").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  });
   new ResizeObserver(() => { if (S.view === "radar") drawScope(base()); }).observe($("plot"));
 
   // 시트
