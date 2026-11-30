@@ -141,7 +141,9 @@ def main():
                 items = list(parse_items(root, lawd))
                 n_items = len(root.findall(".//item"))
                 for t in items:
-                    if not (lo <= t["price"] <= hi) or not t["apt"]:
+                    # 가격 범위 안 거래 + 84㎡대(80~86㎡)는 가격과 무관하게 모두 (지역별 실제 시세 계산용)
+                    is84 = 80 <= t["area"] <= 86
+                    if not t["apt"] or not (lo <= t["price"] <= hi or is84):
                         continue
                     k = (t["d"], t["sgg"], t["umd"], t["apt"], t["jibun"], t["area"], t["floor"], t["price"])
                     if k in seen:

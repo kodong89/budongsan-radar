@@ -251,7 +251,7 @@ body.lock{overflow:hidden}
 
     <div class="figs">
       <div class="fig-n"><span>예산 안 거래</span><strong class="r" id="fCount">–</strong><em id="fCountSub">&nbsp;</em></div>
-      <div class="fig-n"><span>중위 거래가</span><strong id="fMed">–</strong><em id="fMedSub">&nbsp;</em></div>
+      <div class="fig-n"><span>예산 안 중위가</span><strong id="fMed">–</strong><em id="fMedSub">&nbsp;</em></div>
       <div class="fig-n"><span>중위 평당가</span><strong id="fPy">–</strong><em>공급면적 추정 기준</em></div>
       <div class="fig-n"><span>최근 거래일</span><strong id="fLast">–</strong><em id="fLastSub">&nbsp;</em></div>
     </div>
@@ -332,18 +332,28 @@ body.lock{overflow:hidden}
 
   <!-- ===== 지역 비교 ===== -->
   <section class="view" id="v-compare" aria-labelledby="h-compare">
-    <h1 id="h-compare">8개 권역, 같은 예산으로 비교</h1>
+    <h1 id="h-compare">8개 권역, 지금 시세와 내 예산</h1>
     <p class="lede" id="cmpLede">—</p>
     <div class="grid2">
       <div class="card">
-        <h2>중위 거래가 (예산 안)</h2>
-        <p class="faint" style="font-size:13px;margin:0 0 8px">흰 선은 예산 상한. 행을 누르면 그 권역 레이더로 이동</p>
+        <h2>84㎡ 실거래 시세</h2>
+        <p class="faint" style="font-size:13px;margin:0 0 8px">전용 80~86㎡ 모든 거래의 중위값 — 예산과 무관한 그 지역 실제 시세. 흰 선은 예산 상한</p>
+        <div class="bars" id="cmp84"></div>
+      </div>
+      <div class="card">
+        <h2>예산 안 거래의 중위가</h2>
+        <p class="faint" style="font-size:13px;margin:0 0 8px">예산 범위에 든 거래만 가격순으로 세웠을 때 가운데 값 (평균·최근가 아님)</p>
         <div class="bars" id="cmpPrice"></div>
       </div>
       <div class="card">
-        <h2>중위 평당가 (공급 추정)</h2>
-        <p class="faint" style="font-size:13px;margin:0 0 8px">같은 돈으로 얼마나 넓게 살 수 있는지의 반대편</p>
+        <h2>예산 안 중위 평당가 (공급 추정)</h2>
+        <p class="faint" style="font-size:13px;margin:0 0 8px">낮을수록 같은 돈으로 넓게 살 수 있음</p>
         <div class="bars" id="cmpPy"></div>
+      </div>
+      <div class="card">
+        <h2>예산 안 거래 건수</h2>
+        <p class="faint" style="font-size:13px;margin:0 0 8px">내 예산으로 실제 거래가 얼마나 일어나는지</p>
+        <div class="bars" id="cmpCnt"></div>
       </div>
     </div>
     <div class="card" style="margin-top:14px">
@@ -363,10 +373,10 @@ body.lock{overflow:hidden}
     <div class="card">
       <h2>알림 조건</h2>
       <form class="rf" id="ruleForm">
-        <label class="rf-name">이름<input class="in" id="rName" required placeholder="예: 판교 20억 이하 84㎡" enterkeyhint="done"></label>
+        <label class="rf-name">이름<input class="in" id="rName" required placeholder="예: 판교 20억 이하 30평대" enterkeyhint="done"></label>
         <label>권역<select class="in" id="rRegion"></select></label>
         <label>상한(억)<input class="in" id="rMax" type="number" inputmode="decimal" step="0.5" min="5" max="40" value="20" required></label>
-        <label>최소 전용(㎡)<input class="in" id="rArea" type="number" inputmode="numeric" min="20" max="250" value="80" required></label>
+        <label>평형<select class="in" id="rPy"><option value="20">20평대 이상</option><option value="30" selected>30평대 이상</option><option value="40">40평대 이상</option><option value="50">50평대 이상</option></select></label>
         <button class="btn pri" type="submit">추가</button>
       </form>
       <div id="rules"></div>
@@ -694,10 +704,12 @@ if (!RLABEL[S.region]) S.region = "all";
 const favs = store.get("favs", {});           // key → {apt, umd, sgg, zones, addedAt}
 const memos = store.get("memos", {});         // key → text
 let rules = store.get("rules", null) || [
-  { id: "r1", name: "판교 21억 이하 84㎡", region: "pangyo", max: 21, area: 80, seen: "" },
-  { id: "r2", name: "대장동 18억 이하", region: "daejang", max: 18, area: 59, seen: "" },
-  { id: "r3", name: "강남권 20억 이하 진입", region: "gangnam", max: 20, area: 59, seen: "" }
+  { id: "r1", name: "판교 21억 이하 30평대", region: "pangyo", max: 21, py: 30, seen: "" },
+  { id: "r2", name: "대장동 18억 이하", region: "daejang", max: 18, py: 20, seen: "" },
+  { id: "r3", name: "강남권 20억 이하 진입", region: "gangnam", max: 20, py: 20, seen: "" }
 ];
+// 예전 형식(최소 전용㎡) 조건을 평형대로 변환
+rules.forEach(r => { if (r.py == null) { r.py = r.area >= 100 ? 40 : r.area >= 75 ? 30 : 20; delete r.area; } });
 const savePrefs = () => store.set("prefs", { min: S.min, max: S.max, area: S.area, months: S.months, noDirect: S.noDirect, regOnly: S.regOnly });
 
 /* ===================================================================== 집계 */
@@ -885,22 +897,35 @@ function drawScope(trades) {
 const inBin = t => !S.bin || (BANDS.find(b => b.id === S.bin.band).f(t.area) && t.p >= S.bin.lo - 1e-9 && t.p < S.bin.lo + S.bin.step - 1e-9);
 
 /* ===================================================================== 렌더: 지역 비교 */
+// 지역 비교는 화면의 기간 선택과 상관없이 '최근 3개월(계약일)'로 고정 — 3년치를 섞으면 현재 시세보다 낮게 나옴
+const CMP_MONTHS = 3;
 function renderCompare() {
-  const pool = S.trades.filter(t => inPeriod(t) && inKind(t) && inArea(t) && inYear(t) && inBudget(t));
-  $("cmpLede").textContent = `${periodText()} · ${S.min}~${S.max}억 · ${S.area === "all" ? "모든 면적" : $("areaSeg").querySelector(`[data-a="${S.area}"]`).textContent}`;
+  const from = addMonths(S.latest, -CMP_MONTHS);
+  const recent = S.trades.filter(t => t.d.slice(0, 7) > from && inKind(t));
+  const pool = recent.filter(t => inArea(t) && inYear(t) && inBudget(t));
+  $("cmpLede").textContent = `최근 3개월 (계약 ${addMonths(S.latest, -CMP_MONTHS + 1).replace("-", ".")}~${S.latest.replace("-", ".")}) · 예산 ${S.min}~${S.max}억${S.noDirect ? " · 직거래 제외" : ""}${S.regOnly ? " · 등기 완료만" : ""}`;
   const st = ZONES.map(z => {
     const l = pool.filter(t => t.zones.includes(z.id));
-    return { z, n: l.length, cx: new Set(l.map(t => t.key)).size, med: median(l.map(t => t.p)), py: median(l.map(pyPrice)), m84: median(l.filter(t => t.area >= 80 && t.area <= 86).map(t => t.p)), lo: l.length ? Math.min(...l.map(t => t.p)) : NaN };
+    const a84 = recent.filter(t => t.zones.includes(z.id) && t.area >= 80 && t.area <= 86);
+    return { z, n: l.length, cx: new Set(l.map(t => t.key)).size, med: median(l.map(t => t.p)), py: median(l.map(pyPrice)),
+      m84: median(a84.map(t => t.p)), n84: a84.length, lo: l.length ? Math.min(...l.map(t => t.p)) : NaN };
   });
-  const pMax = Math.max(S.max, ...st.map(s => s.med).filter(Number.isFinite)), yMax = Math.max(1, ...st.map(s => s.py).filter(Number.isFinite));
-  $("cmpPrice").innerHTML = st.map(s => `<button type="button" class="bar-row" data-jump="${s.z.id}"><span class="bn">${esc(s.z.label)}</span><span class="bar">${Number.isFinite(s.med) ? `<i style="width:${(s.med / pMax * 100).toFixed(1)}%"></i>` : ""}<s style="left:${(S.max / pMax * 100).toFixed(1)}%"></s></span><span class="bv">${eok(s.med)}</span></button>`).join("");
-  $("cmpPy").innerHTML = st.map(s => `<button type="button" class="bar-row" data-jump="${s.z.id}"><span class="bn">${esc(s.z.label)}</span><span class="bar">${Number.isFinite(s.py) ? `<i style="width:${(s.py / yMax * 100).toFixed(1)}%"></i>` : ""}</span><span class="bv">${Number.isFinite(s.py) ? Math.round(s.py).toLocaleString() + "만" : "–"}</span></button>`).join("");
-  $("cmpTable").innerHTML = `<thead><tr><th>권역</th><th class="n">거래</th><th class="n">단지</th><th class="n">최저</th><th class="n">중위</th><th class="n">84㎡ 중위</th><th class="n">평당가</th></tr></thead><tbody>` +
-    st.map(s => `<tr><td style="white-space:nowrap;font-weight:600">${esc(s.z.label)}</td><td class="n">${s.n}</td><td class="n">${s.cx}</td><td class="n">${eok(s.lo)}</td><td class="n">${eok(s.med)}</td><td class="n">${eok(s.m84)}</td><td class="n">${Number.isFinite(s.py) ? Math.round(s.py).toLocaleString() + "만" : "–"}</td></tr>`).join("") + "</tbody>";
-  const months = []; for (let i = Math.min(S.months, 12) - 1; i >= 0; i--) months.push(addMonths(S.latest, -i));
-  const mx = Math.max(1, ...ZONES.flatMap(z => months.map(m => pool.filter(t => t.zones.includes(z.id) && ymOf(t.d) === m).length)));
+  const fin = a => a.filter(Number.isFinite);
+  const bars = (id, val, max, fmt, mark) => $(id).innerHTML = st.map(s => { const v = val(s); return `<button type="button" class="bar-row" data-jump="${s.z.id}"><span class="bn">${esc(s.z.label)}</span><span class="bar">${Number.isFinite(v) && v > 0 ? `<i style="width:${Math.min(100, v / max * 100).toFixed(1)}%"></i>` : ""}${mark ? `<s style="left:${Math.min(100, mark / max * 100).toFixed(1)}%"></s>` : ""}</span><span class="bv">${fmt(v, s)}</span></button>`; }).join("");
+  const m84Max = Math.max(S.max, ...fin(st.map(s => s.m84))) * 1.04;
+  bars("cmp84", s => s.m84, m84Max, (v, s) => Number.isFinite(v) ? `${eok(v)}<span class="faint" style="font-size:11px"> ${s.n84}건</span>` : "–", S.max);
+  bars("cmpPrice", s => s.med, Math.max(S.max, ...fin(st.map(s => s.med))), v => eok(v), S.max);
+  bars("cmpPy", s => s.py, Math.max(1, ...fin(st.map(s => s.py))), v => Number.isFinite(v) ? Math.round(v).toLocaleString() + "만" : "–");
+  bars("cmpCnt", s => s.n, Math.max(1, ...st.map(s => s.n)), v => v + "건");
+  $("cmpTable").innerHTML = `<thead><tr><th>권역</th><th class="n">84㎡ 시세</th><th class="n">예산 안 거래</th><th class="n">단지</th><th class="n">최저</th><th class="n">중위</th><th class="n">평당가</th></tr></thead><tbody>` +
+    st.map(s => `<tr><td style="white-space:nowrap;font-weight:600">${esc(s.z.label)}</td><td class="n">${eok(s.m84)}</td><td class="n">${s.n}</td><td class="n">${s.cx}</td><td class="n">${eok(s.lo)}</td><td class="n">${eok(s.med)}</td><td class="n">${Number.isFinite(s.py) ? Math.round(s.py).toLocaleString() + "만" : "–"}</td></tr>`).join("") + "</tbody>";
+  // 월별 건수는 흐름을 보려고 최근 1년
+  const months = []; for (let i = 11; i >= 0; i--) months.push(addMonths(S.latest, -i));
+  const yearPool = S.trades.filter(t => t.d.slice(0, 7) >= months[0] && inKind(t) && inArea(t) && inYear(t) && inBudget(t));
+  const cnt = (z, m) => yearPool.filter(t => t.zones.includes(z.id) && ymOf(t.d) === m).length;
+  const mx = Math.max(1, ...ZONES.flatMap(z => months.map(m => cnt(z, m))));
   $("volTable").innerHTML = `<thead><tr><th>권역</th>${months.map(m => `<th class="n">${+m.slice(5)}월</th>`).join("")}</tr></thead><tbody>` +
-    ZONES.map(z => `<tr><td style="white-space:nowrap;font-weight:600">${esc(z.label)}</td>${months.map(m => { const n = pool.filter(t => t.zones.includes(z.id) && ymOf(t.d) === m).length; return `<td class="n" style="background:rgba(255,143,163,${(n / mx * .45).toFixed(2)})">${n || ""}</td>`; }).join("")}</tr>`).join("") + "</tbody>";
+    ZONES.map(z => `<tr><td style="white-space:nowrap;font-weight:600">${esc(z.label)}</td>${months.map(m => { const n = cnt(z, m); return `<td class="n" style="background:rgba(255,143,163,${(n / mx * .45).toFixed(2)})">${n || ""}</td>`; }).join("")}</tr>`).join("") + "</tbody>";
 }
 
 /* ===================================================================== 렌더: 관심·알림 */
@@ -908,9 +933,9 @@ function renderWatch() {
   $("rRegion").innerHTML = REGIONS.map(r => `<option value="${r.id}">${esc(r.id === "all" ? "전체 8개 권역" : r.label)}</option>`).join("");
   const recent = S.trades.filter(t => inPeriod(t) && inKind(t));
   $("rules").innerHTML = rules.length ? rules.map(r => {
-    const m = recent.filter(t => inRegion(t, r.region) && t.p <= r.max && t.area >= r.area);
+    const m = recent.filter(t => inRegion(t, r.region) && t.p <= r.max && supplyPy(t.area) >= r.py);
     const nNew = r.seen ? m.filter(t => t.d > r.seen).length : 0;
-    return `<div class="rule"><div><div class="rn">${esc(r.name)}${nNew ? `<span class="new">NEW ${nNew}</span>` : ""}</div><div class="faint" style="font-size:13px">${esc(RLABEL[r.region] === "전체" ? "전체 권역" : RLABEL[r.region])} · ${esc(r.max)}억 이하 · 전용 ${esc(r.area)}㎡ 이상 · 최근 ${S.months}개월 ${m.length}건</div></div>
+    return `<div class="rule"><div><div class="rn">${esc(r.name)}${nNew ? `<span class="new">NEW ${nNew}</span>` : ""}</div><div class="faint" style="font-size:13px">${esc(RLABEL[r.region] === "전체" ? "전체 권역" : RLABEL[r.region])} · ${esc(r.max)}억 이하 · ${esc(r.py)}평대 이상 · ${esc(periodText().replace("계약 ", ""))} ${m.length}건</div></div>
       <div class="btns" style="margin:0"><button type="button" class="btn" data-apply="${esc(r.id)}">레이더로 보기</button><button type="button" class="btn" data-delrule="${esc(r.id)}" aria-label="삭제">삭제</button></div></div>`;
   }).join("") : `<p class="faint">조건이 없습니다.</p>`;
   const keys = Object.keys(favs);
@@ -1101,7 +1126,7 @@ function bind() {
     const fv = t.closest("[data-fav]"); if (fv) { e.stopPropagation(); toggleFav(fv.dataset.fav); render(); return; }
     const op = t.closest("[data-open]"); if (op) { openSheet(op.dataset.open); return; }
     const jp = t.closest("[data-jump]"); if (jp) { S.region = jp.dataset.jump; go("radar"); scrollTo({ top: 0 }); return; }
-    const ap = t.closest("[data-apply]"); if (ap) { const r = rules.find(x => x.id === ap.dataset.apply); if (r) { S.region = r.region; S.min = Math.min(10, r.max - 0.5); S.max = r.max; S.area = r.area > 85 ? "l" : r.area >= 60 ? "m" : "all"; go("radar"); scrollTo({ top: 0 }); } return; }
+    const ap = t.closest("[data-apply]"); if (ap) { const r = rules.find(x => x.id === ap.dataset.apply); if (r) { S.region = r.region; S.min = Math.min(10, r.max - 0.5); S.max = r.max; S.area = r.py >= 40 ? "l" : "all"; go("radar"); scrollTo({ top: 0 }); } return; }
     const dr = t.closest("[data-delrule]"); if (dr) { rules = rules.filter(x => x.id !== dr.dataset.delrule); store.set("rules", rules); render(); return; }
     if (t.closest("[data-reset]")) { resetFilters(); return; }
     if (t.closest("[data-clearbin]")) { S.bin = null; render(); return; }
@@ -1167,7 +1192,7 @@ function bind() {
   $("ruleForm").addEventListener("submit", e => {
     e.preventDefault();
     const name = $("rName").value.trim(); if (!name) return;
-    rules.unshift({ id: "r" + Date.now().toString(36), name, region: $("rRegion").value, max: Math.min(40, Math.max(5, +$("rMax").value || 20)), area: Math.max(20, +$("rArea").value || 59), seen: S.trades.reduce((a, t) => t.d > a ? t.d : a, "") });
+    rules.unshift({ id: "r" + Date.now().toString(36), name, region: $("rRegion").value, max: Math.min(40, Math.max(5, +$("rMax").value || 20)), py: +$("rPy").value || 30, seen: S.trades.reduce((a, t) => t.d > a ? t.d : a, "") });
     store.set("rules", rules); $("rName").value = ""; $("rName").blur(); render(); toast("알림 조건을 추가했습니다");
   });
 
