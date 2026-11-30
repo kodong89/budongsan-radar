@@ -33,7 +33,7 @@ LAWD_CODES = {
 }
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "data", "trades.json")
-FIELDS = ["d", "sgg", "umd", "apt", "jibun", "area", "floor", "price", "by", "gbn", "rg"]
+FIELDS = ["d", "sgg", "umd", "apt", "jibun", "area", "floor", "price", "by", "gbn", "rg", "bd"]
 
 
 def service_key() -> str:
@@ -117,6 +117,7 @@ def parse_items(root: ET.Element, lawd: str):
             "by": int(by) if by.isdigit() else None,
             "gbn": txt(it, "dealingGbn"),
             "rg": norm_date(txt(it, "rgstDate")),  # 소유권이전 등기일 (등기 전이면 빈 값)
+            "bd": txt(it, "aptDong"),               # 동 (등기 완료 건만 공개, 없으면 빈 값)
         }
 
 

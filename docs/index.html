@@ -219,6 +219,8 @@ body.lock{overflow:hidden}
   .kv{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .big{font-size:38px}
   table{font-size:13px}
+  #sTrades th,#sTrades td{padding:8px 5px}
+  #sTrades th:first-child,#sTrades td:first-child{padding-left:0}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media (prefers-reduced-motion:no-preference){.pt{transition:r .15s}.sweep{animation:sweep 6s linear infinite;transform-origin:center}@keyframes sweep{to{transform:rotate(360deg)}}}
@@ -587,23 +589,23 @@ function makeTrade(o) {
   if (!apt || !(p > 0) || !(area > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(o.d)) return null;
   const key = hash(`${sgg}|${umd}|${apt}|${o.jibun || ""}`);
   return { id: hash(`${key}|${o.d}|${area}|${o.floor}|${p}`), d: o.d, sgg, umd, apt, jibun: String(o.jibun || ""), area, floor: o.floor === "" || o.floor == null || !Number.isFinite(+o.floor) ? null : +o.floor,
-    p, by: Number.isFinite(+o.by) && +o.by > 1900 ? +o.by : null, gbn: String(o.gbn || ""), rg: /^\d{4}-\d{2}-\d{2}$/.test(o.rg || "") ? o.rg : "", key, zones: zonesOf(sgg, umd) };
+    p, by: Number.isFinite(+o.by) && +o.by > 1900 ? +o.by : null, gbn: String(o.gbn || ""), rg: /^\d{4}-\d{2}-\d{2}$/.test(o.rg || "") ? o.rg : "", bd: String(o.bd || "").trim().slice(0, 20), key, zones: zonesOf(sgg, umd) };
 }
 
 // GitHub Actions가 만든 압축 형식 { schema, fields, rows }
 function fromCompact(j) {
   const f = j.fields, ix = k => f.indexOf(k), out = [];
-  const I = { d: ix("d"), sgg: ix("sgg"), umd: ix("umd"), apt: ix("apt"), jibun: ix("jibun"), area: ix("area"), floor: ix("floor"), price: ix("price"), by: ix("by"), gbn: ix("gbn"), rg: ix("rg") };
+  const I = { d: ix("d"), sgg: ix("sgg"), umd: ix("umd"), apt: ix("apt"), jibun: ix("jibun"), area: ix("area"), floor: ix("floor"), price: ix("price"), by: ix("by"), gbn: ix("gbn"), rg: ix("rg"), bd: ix("bd") };
   for (const r of j.rows) {
-    const t = makeTrade({ d: r[I.d], sgg: r[I.sgg], umd: r[I.umd], apt: r[I.apt], jibun: r[I.jibun], area: r[I.area], floor: r[I.floor], p: r[I.price] / 1e4, by: r[I.by], gbn: r[I.gbn], rg: I.rg >= 0 ? r[I.rg] : "" });
+    const t = makeTrade({ d: r[I.d], sgg: r[I.sgg], umd: r[I.umd], apt: r[I.apt], jibun: r[I.jibun], area: r[I.area], floor: r[I.floor], p: r[I.price] / 1e4, by: r[I.by], gbn: r[I.gbn], rg: I.rg >= 0 ? r[I.rg] : "", bd: I.bd >= 0 ? r[I.bd] : "" });
     if (t) out.push(t);
   }
   return out;
 }
 function toCompact(trades, meta) {
   return { schema: 1, source: meta.source, generatedAt: meta.generatedAt || new Date().toISOString(),
-    fields: ["d", "sgg", "umd", "apt", "jibun", "area", "floor", "price", "by", "gbn", "rg"],
-    rows: trades.map(t => [t.d, t.sgg, t.umd, t.apt, t.jibun, t.area, t.floor, Math.round(t.p * 1e4), t.by, t.gbn, t.rg]) };
+    fields: ["d", "sgg", "umd", "apt", "jibun", "area", "floor", "price", "by", "gbn", "rg", "bd"],
+    rows: trades.map(t => [t.d, t.sgg, t.umd, t.apt, t.jibun, t.area, t.floor, Math.round(t.p * 1e4), t.by, t.gbn, t.rg, t.bd]) };
 }
 
 // 국토부 공개시스템 CSV: 안내문 머리말, EUC-KR, "203,000" 처리
@@ -626,7 +628,7 @@ function fromCsv(text) {
   const hi = rows.findIndex(r => r.some(c => /단지명/.test(c)) && r.some(c => /거래금액/.test(c)));
   if (hi < 0) throw new Error("단지명·거래금액 열을 찾지 못했습니다");
   const H = rows[hi].map(h => h.trim()), col = re => H.findIndex(h => re.test(h));
-  const c = { sgg: col(/^시군구$/), name: col(/단지명/), area: col(/전용면적/), ym: col(/계약년월/), day: col(/^계약일$/), price: col(/거래금액/), floor: col(/^층$/), by: col(/건축년도/), jibun: col(/^번지$/), gbn: col(/거래유형/), cancel: col(/해제사유발생일/), rg: col(/등기일자/) };
+  const c = { sgg: col(/^시군구$/), name: col(/단지명/), area: col(/전용면적/), ym: col(/계약년월/), day: col(/^계약일$/), price: col(/거래금액/), floor: col(/^층$/), by: col(/건축년도/), jibun: col(/^번지$/), gbn: col(/거래유형/), cancel: col(/해제사유발생일/), rg: col(/등기일자/), bd: col(/^동$/) };
   const out = [];
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i], g = k => (c[k] >= 0 && r[c[k]] != null ? String(r[c[k]]).trim() : "");
@@ -636,7 +638,7 @@ function fromCsv(text) {
     const ym = g("ym").replace(/\D/g, ""), day = (g("day").replace(/\D/g, "") || "1").padStart(2, "0");
     if (ym.length < 6) continue;
     const t = makeTrade({ d: `${ym.slice(0, 4)}-${ym.slice(4, 6)}-${day.slice(-2)}`, sgg, umd, apt: g("name"), jibun: g("jibun"), area: parseFloat(g("area")),
-      floor: parseInt(g("floor"), 10), p: parseFloat(g("price").replace(/[^\d.]/g, "")) / 1e4, by: parseInt(g("by"), 10), gbn: g("gbn"), rg: normDate(g("rg")) });
+      floor: parseInt(g("floor"), 10), p: parseFloat(g("price").replace(/[^\d.]/g, "")) / 1e4, by: parseInt(g("by"), 10), gbn: g("gbn"), rg: normDate(g("rg")), bd: g("bd") === "-" ? "" : g("bd") });
     if (t) out.push(t);
   }
   return out;
@@ -679,7 +681,7 @@ function demoTrades() {
           const p = base * Math.pow(area / 84.9, 0.82) * (1 + trend * (mi - 11) / 12) * (1 + (rnd() - 0.5) * 0.07) * (floor < 4 ? 0.95 : 1);
           const day = String(1 + Math.floor(rnd() * (ym === "2026-11" ? 25 : 28))).padStart(2, "0");
           const rg = mi < 9 && rnd() < 0.9 ? `${addMonths(ym, 2)}-${day}` : "";
-          const t = makeTrade({ d: `${ym}-${day}`, sgg, umd, apt, jibun: String(100 + ci), area, floor, p: Math.round(p * 100) / 100, by, gbn: rnd() < 0.9 ? "중개거래" : "직거래", rg });
+          const t = makeTrade({ d: `${ym}-${day}`, sgg, umd, apt, jibun: String(100 + ci), area, floor, p: Math.round(p * 100) / 100, by, gbn: rnd() < 0.9 ? "중개거래" : "직거래", rg, bd: rg ? String(101 + Math.floor(rnd() * 12)) : "" });
           if (t) out.push(t);
         }
       });
@@ -1000,14 +1002,14 @@ function fillSheet(ts) {
   const l = tt[0];
   document.querySelectorAll("#sTypes button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.type === S.selType));
   if (!l) { $("sPrice").textContent = "–"; $("sTrades").innerHTML = ""; $("sHist").innerHTML = ""; return; }
-  $("sLastLbl").textContent = `최근 거래 · ${l.d} · ${l.floor != null ? l.floor + "층" : ""}`;
+  $("sLastLbl").textContent = `최근 거래 · ${l.d} · ${l.bd ? l.bd.replace(/동$/, "") + "동 " : ""}${l.floor != null ? l.floor + "층" : ""}`;
   $("sPrice").textContent = eokFull(l.p);
   $("sArea").textContent = `${l.area}㎡ / ${Math.round(supplyPy(l.area))}평`;
   $("sPy").textContent = Math.round(pyPrice(l)).toLocaleString() + "만";
   $("sYear").textContent = l.by ? `${l.by}년 (${new Date().getFullYear() - l.by}년차)` : "–";
   fillRooms(l);
-  $("sTrades").innerHTML = `<thead><tr><th>계약일</th><th class="n">전용</th><th class="n">층</th><th class="n">거래가</th><th>유형</th><th>등기</th></tr></thead><tbody>` +
-    tt.slice(0, 60).map(t => `<tr${inBudget(t) && inKind(t) ? "" : ' style="opacity:.55"'}><td class="num">${esc(t.d.slice(2).replace(/-/g, "."))}</td><td class="n">${t.area}</td><td class="n">${t.floor ?? "–"}</td><td class="n" style="color:${inBudget(t) ? "var(--rose)" : "inherit"}">${eokFull(t.p)}</td><td style="white-space:nowrap">${esc(t.gbn === "중개거래" ? "중개" : t.gbn || "–")}</td><td style="white-space:nowrap;color:${t.rg ? "var(--ink)" : "var(--faint)"}"${t.rg ? ` title="등기일 ${esc(t.rg)}"` : ""}>${t.rg ? "완료" : "전"}</td></tr>`).join("") + "</tbody>";
+  $("sTrades").innerHTML = `<thead><tr><th>계약일</th><th class="n">전용</th><th class="n">동/층</th><th class="n">거래가</th><th>유형</th><th>등기</th></tr></thead><tbody>` +
+    tt.slice(0, 60).map(t => `<tr${inBudget(t) && inKind(t) ? "" : ' style="opacity:.55"'}><td class="num">${esc(t.d.slice(2).replace(/-/g, "."))}</td><td class="n">${t.area}</td><td class="n">${t.bd ? `<span title="${esc(t.bd)}동">${esc(t.bd.replace(/동$/, ""))}</span>/` : ""}${t.floor ?? "–"}</td><td class="n" style="color:${inBudget(t) ? "var(--rose)" : "inherit"}">${eokFull(t.p)}</td><td style="white-space:nowrap">${esc(t.gbn === "중개거래" ? "중개" : t.gbn === "직거래" ? "직거래" : t.gbn || "–")}</td><td style="white-space:nowrap;color:${t.rg ? "var(--ink)" : "var(--faint)"}"${t.rg ? ` title="등기일 ${esc(t.rg)}"` : ""}>${t.rg ? "완료" : "전"}</td></tr>`).join("") + "</tbody>";
   $("cPrice").value = l.p.toFixed(2);
   $("cWant").value = "";
   S.selArea = l.area;
@@ -1202,8 +1204,8 @@ function bind() {
   // 내보내기
   $("expCsv").addEventListener("click", () => {
     const l = base().filter(inBudget).sort((a, b) => b.d.localeCompare(a.d));
-    const head = ["계약일", "권역", "시군구", "법정동", "단지명", "전용면적", "층", "거래가(만원)", "평당가(만원,공급추정)", "준공", "거래유형", "등기일", "방", "욕실", "방욕실출처"];
-    const rows = l.map(t => [t.d, t.zones.map(z => RLABEL[z]).join("/"), SGG[t.sgg], t.umd, t.apt, t.area, t.floor ?? "", Math.round(t.p * 1e4), Math.round(pyPrice(t)), t.by ?? "", t.gbn, t.rg, ...(o => [o.r, o.b, o.src === "mine" ? "직접입력" : "추정"])(roomsOf(t, t.area, t.by))].map(csvCell).join(","));
+    const head = ["계약일", "권역", "시군구", "법정동", "단지명", "전용면적", "층", "거래가(만원)", "평당가(만원,공급추정)", "준공", "거래유형", "등기일", "동", "방", "욕실", "방욕실출처"];
+    const rows = l.map(t => [t.d, t.zones.map(z => RLABEL[z]).join("/"), SGG[t.sgg], t.umd, t.apt, t.area, t.floor ?? "", Math.round(t.p * 1e4), Math.round(pyPrice(t)), t.by ?? "", t.gbn, t.rg, t.bd, ...(o => [o.r, o.b, o.src === "mine" ? "직접입력" : "추정"])(roomsOf(t, t.area, t.by))].map(csvCell).join(","));
     saveFile(`부동산레이더_${S.min}-${S.max}억_${new Date().toISOString().slice(0, 10)}.csv`, "﻿" + [head.join(","), ...rows].join("\r\n"), "text/csv;charset=utf-8");
   });
   $("expJson").addEventListener("click", () => saveFile("trades.json", JSON.stringify(toCompact(S.trades, { source: S.meta.source || "부동산 레이더 내보내기" })), "application/json"));
