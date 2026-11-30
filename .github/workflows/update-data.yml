@@ -31,7 +31,7 @@ jobs:
       - name: Fetch MOLIT trades
         env:
           MOLIT_SERVICE_KEY: ${{ secrets.MOLIT_SERVICE_KEY }}
-          MONTHS: "24"
+          MONTHS: "36"   # 최근 3년
           MIN_MANWON: "100000"
           MAX_MANWON: "350000"
         run: python scripts/fetch_molit.py

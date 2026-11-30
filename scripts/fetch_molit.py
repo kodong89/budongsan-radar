@@ -6,7 +6,7 @@ docs/data/trades.json (부동산 레이더 압축 형식)으로 저장합니다.
 - 표준 라이브러리만 사용 (pip 설치 불필요)
 - 환경변수
     MOLIT_SERVICE_KEY  공공데이터포털 인증키 (필수, 일반 인증키 Decoding/Encoding 모두 가능)
-    MONTHS             받아올 개월 수 (기본 24)
+    MONTHS             받아올 개월 수 (기본 36 = 3년)
     MIN_MANWON         저장할 최저 거래가, 만원 (기본 100000 = 10억)
     MAX_MANWON         저장할 최고 거래가, 만원 (기본 350000 = 35억)
 - 로컬 실행:  MOLIT_SERVICE_KEY=... python scripts/fetch_molit.py
@@ -122,7 +122,7 @@ def parse_items(root: ET.Element, lawd: str):
 
 def main():
     key = service_key()
-    n_months = int(os.environ.get("MONTHS", "24"))
+    n_months = int(os.environ.get("MONTHS", "36"))
     lo = int(os.environ.get("MIN_MANWON", "100000"))
     hi = int(os.environ.get("MAX_MANWON", "350000"))
 

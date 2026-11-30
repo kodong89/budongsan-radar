@@ -285,8 +285,8 @@ body.lock{overflow:hidden}
         <div class="seg" id="perSeg">
           <button type="button" data-m="3">3개월</button>
           <button type="button" data-m="6">6개월</button>
-          <button type="button" data-m="12">12개월</button>
-          <button type="button" data-m="24">24개월</button>
+          <button type="button" data-m="12">1년</button>
+          <button type="button" data-m="36">3년</button>
         </div>
         <div class="seg" id="kindSeg" style="margin-top:12px">
           <button type="button" data-k="noDirect" title="중개사 없이 당사자끼리 한 거래(가족 간 저가 거래 등)를 뺍니다">직거래 제외</button>
@@ -318,7 +318,7 @@ body.lock{overflow:hidden}
       <h2 id="listTitle">단지</h2>
       <button type="button" class="btn" id="expCsv">CSV 내보내기</button>
     </div>
-    <div class="cx cx-th" aria-hidden="true"><span>단지</span><span class="r">최근 거래</span><span class="r">평당가</span><span>12개월 흐름</span><span></span></div>
+    <div class="cx cx-th" aria-hidden="true"><span>단지</span><span class="r">최근 거래</span><span class="r">평당가</span><span>1년 흐름</span><span></span></div>
     <div id="list"></div>
     <button type="button" class="more hide" id="moreBtn">더 보기</button>
   </section>
@@ -344,7 +344,7 @@ body.lock{overflow:hidden}
       <div class="scroll"><table id="cmpTable"></table></div>
     </div>
     <div class="card" style="margin-top:14px">
-      <h2>월별 예산 안 거래 건수</h2>
+      <h2>월별 예산 안 거래 건수 (최근 1년)</h2>
       <div class="scroll"><table id="volTable"></table></div>
     </div>
   </section>
@@ -486,7 +486,7 @@ body.lock{overflow:hidden}
 const CONFIG = {
   DATA_URL: "./data/trades.json",   // GitHub Actions가 매일 갱신하는 파일 (같은 주소)
   BUDGET: [15, 25],                 // 기본 예산(억)
-  PERIOD: 12,                       // 기본 기간(개월)
+  PERIOD: 36,                       // 기본 기간(개월) — 데이터는 최근 3년치
   PAGE: 40                          // 목록 한 번에 보여줄 단지 수
 };
 const SGG = { "41135": "성남 분당구", "41117": "수원 영통구", "41465": "용인 수지구", "11680": "서울 강남구", "11650": "서울 서초구", "11710": "서울 송파구" };
@@ -655,7 +655,7 @@ const S = {
 const saved = store.get("prefs", {});
 if (Number.isFinite(saved.min) && Number.isFinite(saved.max) && saved.min < saved.max) { S.min = saved.min; S.max = saved.max; }
 if (["all", "s", "m", "l"].includes(saved.area)) S.area = saved.area;
-if ([3, 6, 12, 24].includes(saved.months)) S.months = saved.months;
+if ([3, 6, 12, 36].includes(saved.months)) S.months = saved.months;
 if (typeof saved.noDirect === "boolean") S.noDirect = saved.noDirect;
 if (typeof saved.regOnly === "boolean") S.regOnly = saved.regOnly;
 if (!RLABEL[S.region]) S.region = "all";
@@ -865,7 +865,7 @@ function renderCompare() {
   $("cmpPy").innerHTML = st.map(s => `<button type="button" class="bar-row" data-jump="${s.z.id}"><span class="bn">${esc(s.z.label)}</span><span class="bar">${Number.isFinite(s.py) ? `<i style="width:${(s.py / yMax * 100).toFixed(1)}%"></i>` : ""}</span><span class="bv">${Number.isFinite(s.py) ? Math.round(s.py).toLocaleString() + "만" : "–"}</span></button>`).join("");
   $("cmpTable").innerHTML = `<thead><tr><th>권역</th><th class="n">거래</th><th class="n">단지</th><th class="n">최저</th><th class="n">중위</th><th class="n">84㎡ 중위</th><th class="n">평당가</th></tr></thead><tbody>` +
     st.map(s => `<tr><td style="white-space:nowrap;font-weight:600">${esc(s.z.label)}</td><td class="n">${s.n}</td><td class="n">${s.cx}</td><td class="n">${eok(s.lo)}</td><td class="n">${eok(s.med)}</td><td class="n">${eok(s.m84)}</td><td class="n">${Number.isFinite(s.py) ? Math.round(s.py).toLocaleString() + "만" : "–"}</td></tr>`).join("") + "</tbody>";
-  const months = []; for (let i = S.months - 1; i >= 0; i--) months.push(addMonths(S.latest, -i));
+  const months = []; for (let i = Math.min(S.months, 12) - 1; i >= 0; i--) months.push(addMonths(S.latest, -i));
   const mx = Math.max(1, ...ZONES.flatMap(z => months.map(m => pool.filter(t => t.zones.includes(z.id) && ymOf(t.d) === m).length)));
   $("volTable").innerHTML = `<thead><tr><th>권역</th>${months.map(m => `<th class="n">${+m.slice(5)}월</th>`).join("")}</tr></thead><tbody>` +
     ZONES.map(z => `<tr><td style="white-space:nowrap;font-weight:600">${esc(z.label)}</td>${months.map(m => { const n = pool.filter(t => t.zones.includes(z.id) && ymOf(t.d) === m).length; return `<td class="n" style="background:rgba(255,143,163,${(n / mx * .45).toFixed(2)})">${n || ""}</td>`; }).join("")}</tr>`).join("") + "</tbody>";
@@ -957,20 +957,20 @@ function fillSheet(ts) {
 }
 function drawHist(tt) {
   const svg = $("sHist"), W = svg.clientWidth || 500, H = svg.clientHeight || 220, pad = { l: 42, r: 10, t: 12, b: 26 };
-  const months = []; for (let i = 23; i >= 0; i--) months.push(addMonths(S.latest, -i));
+  const NM = 36, months = []; for (let i = NM - 1; i >= 0; i--) months.push(addMonths(S.latest, -i));
   const data = tt.filter(t => ymOf(t.d) >= months[0]);
-  if (!data.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#c4b5cf" font-size="13">최근 24개월 거래 없음</text>`; return; }
+  if (!data.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#c4b5cf" font-size="13">최근 3년 거래 없음</text>`; return; }
   const ps = data.map(t => t.p);
   let y0 = Math.min(...ps, S.min) - 0.8, y1 = Math.max(...ps, S.max) + 0.8;
-  const X = ym => pad.l + months.indexOf(ym) / 23 * (W - pad.l - pad.r), Y = v => H - pad.b - (v - y0) / (y1 - y0) * (H - pad.t - pad.b);
+  const X = ym => pad.l + months.indexOf(ym) / (NM - 1) * (W - pad.l - pad.r), Y = v => H - pad.b - (v - y0) / (y1 - y0) * (H - pad.t - pad.b);
   const step = y1 - y0 > 12 ? 5 : y1 - y0 > 5 ? 2 : 1;
   let g = `<rect x="${pad.l}" y="${Y(S.max)}" width="${W - pad.l - pad.r}" height="${Math.max(0, Y(S.min) - Y(S.max))}" fill="#ff8fa3" opacity=".08"/>`;
   for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity=".06"/><text x="${pad.l - 6}" y="${Y(v) + 4}" text-anchor="end" fill="#9a88a8" font-size="11">${v}억</text>`;
-  [0, 6, 12, 18, 23].forEach(i => g += `<text x="${X(months[i])}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === 23 ? "end" : "middle"}" fill="#9a88a8" font-size="11">${months[i].slice(2).replace("-", ".")}</text>`);
+  [0, 12, 24, NM - 1].forEach(i => g += `<text x="${X(months[i])}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === NM - 1 ? "end" : "middle"}" fill="#9a88a8" font-size="11">${months[i].slice(2).replace("-", ".")}</text>`);
   let line = "", first = true;
   months.forEach(m => { const v = median(data.filter(t => ymOf(t.d) === m).map(t => t.p)); if (Number.isFinite(v)) { line += `${first ? "M" : "L"}${X(m).toFixed(1)} ${Y(v).toFixed(1)}`; first = false; } });
   g += `<path d="${line}" fill="none" stroke="#ffc2cd" stroke-width="2" stroke-linejoin="round"/>`;
-  for (const t of data) { const jit = (+t.d.slice(8) - 15) / 30 * ((W - pad.l - pad.r) / 23); g += `<circle cx="${(X(ymOf(t.d)) + jit).toFixed(1)}" cy="${Y(t.p).toFixed(1)}" r="3.6" fill="${inBudget(t) ? "#ff8fa3" : "#8f7aa8"}" opacity=".9"><title>${esc(t.d)} ${esc(t.floor ?? "")}층 ${esc(eokFull(t.p))}</title></circle>`; }
+  for (const t of data) { const jit = (+t.d.slice(8) - 15) / 30 * ((W - pad.l - pad.r) / (NM - 1)); g += `<circle cx="${(X(ymOf(t.d)) + jit).toFixed(1)}" cy="${Y(t.p).toFixed(1)}" r="3.6" fill="${inBudget(t) ? "#ff8fa3" : "#8f7aa8"}" opacity=".9"><title>${esc(t.d)} ${esc(t.floor ?? "")}층 ${esc(eokFull(t.p))}</title></circle>`; }
   svg.innerHTML = g;
 }
 
