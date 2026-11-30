@@ -146,7 +146,13 @@ td.n,th.n{text-align:right;font-family:var(--num);font-variant-numeric:tabular-n
 .sec{padding:16px}
 .sec+.sec{border-top:1px solid var(--line)}
 .big{font-family:var(--num);font-weight:300;font-size:44px;line-height:1.05;letter-spacing:-.02em;color:var(--rose)}
-.kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.kv .rm{grid-column:span 1;position:relative}
+.kv .rm button{position:absolute;top:6px;right:6px;height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--line2);background:none;color:var(--mute);font-size:12px}
+.kv .rm em{display:block;font-style:normal;font-size:11px;color:var(--warn);margin-top:2px}
+.kv .rm em.me{color:#7ee2b8}
+.rmEd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;background:var(--p1);border-radius:12px;padding:10px}
+.rmEd select{width:auto;min-width:84px}
 .kv div{background:var(--p1);border-radius:12px;padding:10px}
 .kv span{display:block;font-size:12px;color:var(--faint)}
 .kv b{font-family:var(--num);font-weight:500;font-size:15px;white-space:nowrap}
@@ -318,6 +324,7 @@ body.lock{overflow:hidden}
       <h2 id="listTitle">단지</h2>
       <button type="button" class="btn" id="expCsv">CSV 내보내기</button>
     </div>
+    <p class="faint" style="font-size:12px;margin:-4px 0 8px">방·욕실의 * 는 전용면적·준공연도로 추정한 값입니다. 단지를 눌러 실제 구조로 고칠 수 있습니다.</p>
     <div class="cx cx-th" aria-hidden="true"><span>단지</span><span class="r">최근 거래</span><span class="r">평당가</span><span>1년 흐름</span><span></span></div>
     <div id="list"></div>
     <button type="button" class="more hide" id="moreBtn">더 보기</button>
@@ -408,7 +415,7 @@ body.lock{overflow:hidden}
       <p class="faint" style="font-size:13px;margin:0 0 8px">법정동 기준입니다. 바꾸려면 index.html 상단의 <code>REGIONS</code>만 고치면 됩니다.</p>
       <div class="scroll"><table id="regionTable"></table></div>
     </div>
-    <p class="foot">거래가는 국토교통부 실거래 신고(계약 후 30일 내) 기준이며, 해제(취소)된 거래는 제외합니다. 등기는 보통 잔금일에 하므로 최근 2~3개월 거래는 대부분 '등기 전'입니다. 기간은 계약일 기준입니다. 평당가는 전용면적×1.32로 공급면적을 추정해 계산한 값이라 실제 공급면적과 다를 수 있습니다. 대출·세금 계산은 참고용이며 실제 한도와 세액은 은행·세무 상담으로 확인하세요.</p>
+    <p class="foot">거래가는 국토교통부 실거래 신고(계약 후 30일 내) 기준이며, 해제(취소)된 거래는 제외합니다. 등기는 보통 잔금일에 하므로 최근 2~3개월 거래는 대부분 '등기 전'입니다. 기간은 계약일 기준입니다. 평당가는 전용면적×1.32로 공급면적을 추정해 계산한 값이라 실제 공급면적과 다를 수 있습니다. 방·욕실 수는 국토부 데이터에 없어 전용면적·준공연도로 추정하며(*), 단지 상세에서 실제 구조로 고친 값은 이 기기에 저장됩니다. 대출·세금 계산은 참고용이며 실제 한도와 세액은 은행·세무 상담으로 확인하세요.</p>
   </section>
 </main>
 
@@ -437,6 +444,14 @@ body.lock{overflow:hidden}
         <div><span>전용 / 공급 추정</span><b id="sArea"></b></div>
         <div><span>평당가</span><b id="sPy"></b></div>
         <div><span>준공</span><b id="sYear"></b></div>
+        <div class="rm"><span>방 · 욕실</span><b id="sRooms"></b><em id="sRoomsSrc"></em><button type="button" id="rmEdit">수정</button></div>
+      </div>
+      <div class="rmEd hide" id="rmEd">
+        <span class="mute" style="font-size:13px" id="rmEdLbl">실제 구조</span>
+        <select class="in" id="rmRooms" aria-label="방 개수"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select><span class="mute">방</span>
+        <select class="in" id="rmBaths" aria-label="욕실 개수"><option>1</option><option>2</option><option>3</option><option>4</option></select><span class="mute">욕실</span>
+        <button type="button" class="btn pri" id="rmSave">저장</button>
+        <button type="button" class="btn" id="rmReset">추정값으로</button>
       </div>
       <div class="seg" id="sTypes" style="margin-top:14px"></div>
       <div class="hist"><svg id="sHist" role="img" aria-label="거래가 추이"></svg></div>
@@ -527,6 +542,23 @@ function zonesOf(sgg, umd) {
   for (const r of ZONES) if (r.sgg.includes(sgg) && (!r.dongs || r.dongs.includes(umd))) z.push(r.id);
   return z;
 }
+/* ----- 방·욕실: 실거래 데이터에 없어 전용면적·준공연도로 추정, 사용자가 확인하면 덮어씀 ----- */
+const roomsMine = store.get("rooms", {});          // "단지키|전용(정수)" → [방, 욕실]
+function roomsEst(area, by) {
+  const old = by && by < 2000;
+  if (area < 45) return { r: "1~2", b: "1" };
+  if (area < 60) return old ? { r: "2~3", b: "1" } : { r: "3", b: "2" };
+  if (area < 75) return old ? { r: "3", b: "1" } : { r: "3", b: "2" };
+  if (area <= 86) return { r: "3", b: "2" };
+  if (area < 110) return { r: "3~4", b: "2" };
+  if (area < 136) return { r: "4", b: "2" };
+  return { r: "4~5", b: "2~3" };
+}
+function roomsOf(key, area, by) {
+  const m = roomsMine[`${key}|${Math.floor(area)}`];
+  return m ? { r: String(m[0]), b: String(m[1]), mine: true } : { ...roomsEst(area, by), mine: false };
+}
+const roomsText = o => `방${o.r} · 욕실${o.b}`;
 function regionNote(t) {
   return "이 권역은 조정대상지역·투기과열지구·토지거래허가구역입니다. 토지거래허가로 2년 실거주 의무가 있어 전세를 낀 매수(갭투자)는 할 수 없고, 무주택자도 LTV는 40%가 기본입니다(생애최초 등 예외 확인). 허가구역 지정기간은 2026-12-31까지라 연장 여부를 계약 전에 확인하세요.";
 }
@@ -770,7 +802,7 @@ function rowHtml(c) {
   const dl = d == null ? `<span class="dl faint">첫 거래</span>` : Math.abs(d) < 0.005 ? `<span class="dl faint">보합</span>` : `<span class="dl ${d > 0 ? "up" : "dn"}">${d > 0 ? "▲" : "▼"} ${eokFull(Math.abs(d))}</span>`;
   return `<div class="cx" role="button" tabindex="0" data-open="${esc(c.key)}">
     <div><div class="nm">${esc(c.apt)}</div><div class="sub">${esc(c.umd)} · ${esc(SGG[c.sgg] || "")} · ${c.by ? esc(c.by) + "년" : "준공 미상"} · ${c.inb.length}건</div></div>
-    <div class="c-pr r"><div class="pr">${eok(l.p)}</div><div class="sub num">${Math.floor(l.area)}㎡ · ${esc(l.d.slice(2).replace(/-/g, "."))}</div>${dl}</div>
+    <div class="c-pr r"><div class="pr">${eok(l.p)}</div><div class="sub num">${Math.floor(l.area)}㎡ · ${(o => `방${o.r}·욕${o.b}${o.mine ? "" : "*"}`)(roomsOf(c.key, l.area, l.by))}</div><div class="sub num" style="margin-top:0">${esc(l.d.slice(2).replace(/-/g, "."))} ${dl}</div></div>
     <div class="c-pp r num">${Math.round(c.py).toLocaleString()}만</div>
     <div class="c-sp">${spark(KEYMAP.get(c.key) || [], l.area)}</div>
     <button type="button" class="heart" data-fav="${esc(c.key)}" aria-pressed="${fav}" aria-label="${fav ? "관심 해제" : "관심 등록"}"><svg width="20" height="20" viewBox="0 0 24 24" fill="${fav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></button>
@@ -947,6 +979,7 @@ function fillSheet(ts) {
   $("sArea").textContent = `${l.area}㎡ / ${Math.round(supplyPy(l.area))}평`;
   $("sPy").textContent = Math.round(pyPrice(l)).toLocaleString() + "만";
   $("sYear").textContent = l.by ? `${l.by}년 (${new Date().getFullYear() - l.by}년차)` : "–";
+  fillRooms(l);
   $("sTrades").innerHTML = `<thead><tr><th>계약일</th><th class="n">전용</th><th class="n">층</th><th class="n">거래가</th><th>유형</th><th>등기</th></tr></thead><tbody>` +
     tt.slice(0, 60).map(t => `<tr${inBudget(t) && inKind(t) ? "" : ' style="opacity:.55"'}><td class="num">${esc(t.d.slice(2).replace(/-/g, "."))}</td><td class="n">${t.area}</td><td class="n">${t.floor ?? "–"}</td><td class="n" style="color:${inBudget(t) ? "var(--rose)" : "inherit"}">${eokFull(t.p)}</td><td style="white-space:nowrap">${esc(t.gbn === "중개거래" ? "중개" : t.gbn || "–")}</td><td style="white-space:nowrap;color:${t.rg ? "var(--ink)" : "var(--faint)"}"${t.rg ? ` title="등기일 ${esc(t.rg)}"` : ""}>${t.rg ? "완료" : "전"}</td></tr>`).join("") + "</tbody>";
   $("cPrice").value = l.p.toFixed(2);
@@ -954,6 +987,17 @@ function fillSheet(ts) {
   S.selArea = l.area;
   drawHist(tt);
   calc();
+}
+function fillRooms(l) {
+  const o = roomsOf(S.sel, l.area, l.by);
+  $("sRooms").textContent = roomsText(o);
+  $("sRoomsSrc").textContent = o.mine ? "직접 확인" : "면적 기준 추정";
+  $("sRoomsSrc").className = o.mine ? "me" : "";
+  $("rmEdLbl").textContent = `${Math.floor(l.area)}㎡ 실제 구조`;
+  $("rmRooms").value = String(parseInt(o.r, 10) || 3);
+  $("rmBaths").value = String(parseInt(o.b, 10) || 2);
+  $("rmEd").classList.add("hide");
+  S.selRoomArea = l.area; S.selBy = l.by;
 }
 function drawHist(tt) {
   const svg = $("sHist"), W = svg.clientWidth || 500, H = svg.clientHeight || 220, pad = { l: 42, r: 10, t: 12, b: 26 };
@@ -1107,6 +1151,15 @@ function bind() {
   $("sFav").addEventListener("click", () => { toggleFav(S.sel); $("sFav").setAttribute("aria-pressed", !!favs[S.sel]); render(); });
   ["cPrice", "cHouse", "cLtv", "cWant", "cRate", "cYears"].forEach(id => $(id).addEventListener("input", calc));
   $("cHouse").addEventListener("change", calc); $("cYears").addEventListener("change", calc);
+  $("rmEdit").addEventListener("click", () => $("rmEd").classList.toggle("hide"));
+  $("rmSave").addEventListener("click", () => {
+    roomsMine[`${S.sel}|${Math.floor(S.selRoomArea)}`] = [+$("rmRooms").value, +$("rmBaths").value];
+    store.set("rooms", roomsMine); fillRooms({ area: S.selRoomArea, by: S.selBy }); render(); toast("방·욕실 구조를 저장했습니다");
+  });
+  $("rmReset").addEventListener("click", () => {
+    delete roomsMine[`${S.sel}|${Math.floor(S.selRoomArea)}`];
+    store.set("rooms", roomsMine); fillRooms({ area: S.selRoomArea, by: S.selBy }); render(); toast("추정값으로 되돌렸습니다");
+  });
   $("sMemoSave").addEventListener("click", () => { const v = $("sMemo").value.trim(); if (v) memos[S.sel] = v; else delete memos[S.sel]; store.set("memos", memos); $("sMemo").blur(); toast("메모를 저장했습니다"); });
   new ResizeObserver(() => { if (!$("sheetWrap").classList.contains("hide")) drawHist((KEYMAP.get(S.sel) || []).filter(t => Math.floor(t.area) === S.selType)); }).observe($("sHist"));
 
@@ -1121,8 +1174,8 @@ function bind() {
   // 내보내기
   $("expCsv").addEventListener("click", () => {
     const l = base().filter(inBudget).sort((a, b) => b.d.localeCompare(a.d));
-    const head = ["계약일", "권역", "시군구", "법정동", "단지명", "전용면적", "층", "거래가(만원)", "평당가(만원,공급추정)", "준공", "거래유형", "등기일"];
-    const rows = l.map(t => [t.d, t.zones.map(z => RLABEL[z]).join("/"), SGG[t.sgg], t.umd, t.apt, t.area, t.floor ?? "", Math.round(t.p * 1e4), Math.round(pyPrice(t)), t.by ?? "", t.gbn, t.rg].map(csvCell).join(","));
+    const head = ["계약일", "권역", "시군구", "법정동", "단지명", "전용면적", "층", "거래가(만원)", "평당가(만원,공급추정)", "준공", "거래유형", "등기일", "방", "욕실", "방욕실출처"];
+    const rows = l.map(t => [t.d, t.zones.map(z => RLABEL[z]).join("/"), SGG[t.sgg], t.umd, t.apt, t.area, t.floor ?? "", Math.round(t.p * 1e4), Math.round(pyPrice(t)), t.by ?? "", t.gbn, t.rg, ...(o => [o.r, o.b, o.mine ? "직접확인" : "추정"])(roomsOf(t.key, t.area, t.by))].map(csvCell).join(","));
     saveFile(`부동산레이더_${S.min}-${S.max}억_${new Date().toISOString().slice(0, 10)}.csv`, "﻿" + [head.join(","), ...rows].join("\r\n"), "text/csv;charset=utf-8");
   });
   $("expJson").addEventListener("click", () => saveFile("trades.json", JSON.stringify(toCompact(S.trades, { source: S.meta.source || "부동산 레이더 내보내기" })), "application/json"));
