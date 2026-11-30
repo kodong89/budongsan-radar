@@ -77,7 +77,7 @@ h2{font-size:19px;line-height:1.3;margin:0 0 4px;letter-spacing:-.01em}
 .scope-head .lg{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-left:auto;flex-wrap:wrap}
 .lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .plot{position:relative;height:clamp(300px,52vh,520px)}
-.plot>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.plot>svg,.plot>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}.plot>canvas{pointer-events:none}
 .tip{position:absolute;pointer-events:none;background:#0f0712f0;border:1px solid var(--line2);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4;max-width:240px;transform:translate(-50%,calc(-100% - 12px));opacity:0;transition:opacity .12s}
 .tip.on{opacity:1}
 .tip b{display:block;font-size:14px}
@@ -255,7 +255,7 @@ body.lock{overflow:hidden}
         <h2 style="font-size:15px;margin:0">전용면적 × 거래가</h2>
         <div class="lg"><span><i style="background:var(--rose)"></i>예산 안</span><span><i style="background:var(--dusk);opacity:.6"></i>예산 밖</span><span><i style="background:transparent;border:2px solid #fff"></i>선택 단지</span></div>
       </div>
-      <div class="plot" id="plot"><svg id="scope" role="img" aria-label="전용면적 대비 거래가 산점도"></svg><div class="tip" id="tip"></div></div>
+      <div class="plot" id="plot"><svg id="scope" role="img" aria-label="전용면적 대비 거래가 산점도"></svg><canvas id="scopeC" aria-hidden="true"></canvas><div class="tip" id="tip"></div></div>
     </div>
 
     <div class="ctrl">
@@ -513,7 +513,7 @@ const eok = v => !Number.isFinite(v) ? "–" : (v >= 100 ? Math.round(v) : v.toF
 const eokFull = v => { if (!Number.isFinite(v)) return "–"; const e = Math.floor(v + 1e-9), m = Math.round((v - e) * 10000); return e ? `${e}억${m ? " " + m.toLocaleString() + "만" : ""}` : `${m.toLocaleString()}만`; };
 const man = w => Math.round(w / 1e4).toLocaleString() + "만원";
 const supplyPy = area => area * 1.32 / 3.3058;            // 공급평형 추정
-const pyPrice = t => t.p * 1e4 / supplyPy(t.area);          // 만원/평
+const pyPrice = t => t.pp || (t.pp = t.p * 1e4 / supplyPy(t.area));   // 만원/평 (캐시)
 const ymOf = d => d.slice(0, 7);
 function addMonths(ym, n) { let [y, m] = ym.split("-").map(Number); m += n; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return `${y}-${String(m).padStart(2, "0")}`; }
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
@@ -658,7 +658,8 @@ const savePrefs = () => store.set("prefs", { min: S.min, max: S.max, area: S.are
 /* ===================================================================== 집계 */
 function inArea(t) { return S.area === "all" || (S.area === "s" ? t.area < 60 : S.area === "m" ? t.area >= 60 && t.area <= 85 : t.area > 85); }
 function inYear(t) { const y = +S.year; return !y || (y === 1 ? t.by && t.by <= 2004 : t.by && t.by >= y); }
-function inPeriod(t) { return ymOf(t.d) > addMonths(S.latest, -S.months); }
+let periodKey = "", periodFrom = "";
+function inPeriod(t) { const k = S.latest + S.months; if (k !== periodKey) { periodKey = k; periodFrom = addMonths(S.latest, -S.months); } return t.d.slice(0, 7) > periodFrom; }
 function inRegion(t, r = S.region) { return r === "all" ? t.zones.length > 0 : t.zones.includes(r); }
 function inBudget(t) { return t.p >= S.min - 1e-9 && t.p <= S.max + 1e-9; }
 function matchQ(t) { const q = S.q.trim().toLowerCase().replace(/\s+/g, ""); if (!q) return true; return (t.apt + t.umd + (SGG[t.sgg] || "")).toLowerCase().replace(/\s+/g, "").includes(q); }
@@ -691,7 +692,7 @@ function renderNav() {
 }
 function render() {
   renderNav();
-  if (S.view === "radar") { renderChips(); renderRadar(); }
+  if (S.view === "radar") { if (!S.dragging) renderChips(); renderRadar(); }
   else if (S.view === "compare") renderCompare();
   else if (S.view === "watch") renderWatch();
   else renderData();
@@ -725,6 +726,7 @@ function renderRadar() {
   $("fLastSub").textContent = last ? `${last.slice(0, 4)}년 · 신고는 계약 후 30일 내` : " ";
 
   drawScope(all);
+  if (S.dragging) return;   // 슬라이더 드래그 중에는 수치·차트만 갱신, 손을 떼면 목록까지
 
   // 단지 목록
   const rows = cx.map(c => {
@@ -787,21 +789,32 @@ function drawScope(trades) {
   // 평형 기준선
   for (const [a, lb] of [[59, "59㎡"], [84, "84㎡"], [114, "114㎡"]]) if (a > x0 && a < x1) g += `<line x1="${X(a)}" x2="${X(a)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#fff" stroke-opacity=".08"/><text x="${X(a)}" y="${H - pad.b + 18}" text-anchor="middle" fill="#9a88a8" font-size="11">${lb}</text>`;
   if (!narrow) g += `<text x="${W - pad.r}" y="${H - 6}" text-anchor="end" fill="#9a88a8" font-size="11">전용면적</text>`;
-  // 점: 예산 밖 먼저, 예산 안 위에
-  const out = trades.filter(t => !inBudget(t)), inn = trades.filter(inBudget);
-  const r = narrow ? 3.4 : 4.2;
-  scopePts = [];
-  let pts = "";
-  for (const t of out) { const x = X(Math.min(t.area, x1)), y = Y(t.p); scopePts.push([x, y, t]); pts += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r - .6}" fill="#8f7aa8" opacity=".38"/>`; }
-  for (const t of inn) { const x = X(Math.min(t.area, x1)), y = Y(t.p); scopePts.push([x, y, t]); pts += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="#ff8fa3" opacity=".85"/>`; }
-  if (S.sel) for (const t of trades.filter(t => t.key === S.sel)) pts += `<circle cx="${X(Math.min(t.area, x1)).toFixed(1)}" cy="${Y(t.p).toFixed(1)}" r="${r + 2.5}" fill="none" stroke="#fff" stroke-width="2"/>`;
   if (!trades.length) g += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#c4b5cf" font-size="14">이 조건의 거래가 없습니다</text>`;
-  svg.innerHTML = g + pts;
+  svg.innerHTML = g;
+  // 점은 캔버스에 한 번에 그림 (거래 수만 건도 빠르게) — 예산 밖 먼저, 예산 안 위에
+  const cv = $("scopeC"), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const r = trades.length > 3000 ? (narrow ? 2.4 : 3) : (narrow ? 3.4 : 4.2);
+  scopePts = [];
+  const dot = (t, rr) => { const x = X(Math.min(t.area, x1)), y = Y(t.p); scopePts.push([x, y, t]); ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, 6.2832); };
+  ctx.beginPath(); ctx.fillStyle = "rgba(143,122,168,.38)";
+  for (const t of trades) if (!inBudget(t)) dot(t, r - .5);
+  ctx.fill();
+  ctx.beginPath(); ctx.fillStyle = "rgba(255,143,163,.8)";
+  for (const t of trades) if (inBudget(t)) dot(t, r);
+  ctx.fill();
+  if (S.sel) {
+    ctx.beginPath(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+    for (const t of trades) if (t.key === S.sel) { const x = X(Math.min(t.area, x1)), y = Y(t.p); ctx.moveTo(x + r + 2.5, y); ctx.arc(x, y, r + 2.5, 0, 6.2832); }
+    ctx.stroke();
+  }
 }
 function nearest(ev) {
   const rect = $("scope").getBoundingClientRect(), x = ev.clientX - rect.left, y = ev.clientY - rect.top;
   let best = null, bd = 26 * 26;
-  for (const p of scopePts) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; best = p; } }
+  for (let i = scopePts.length - 1; i >= 0; i--) { const p = scopePts[i], d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; best = p; } }
   return best;
 }
 
@@ -997,7 +1010,9 @@ function toggleFav(key) {
   store.set("favs", favs);
   toast(favs[key] ? "관심 단지에 저장했습니다" : "관심 단지에서 뺐습니다");
 }
-function setBudget(a, b) { S.min = Math.min(a, b - 0.5); S.max = Math.max(b, S.min + 0.5); S.shown = CONFIG.PAGE; savePrefs(); render(); }
+let rafId = 0;
+function renderSoon() { if (rafId) return; rafId = requestAnimationFrame(() => { rafId = 0; render(); }); }
+function setBudget(a, b) { S.min = Math.min(a, b - 0.5); S.max = Math.max(b, S.min + 0.5); S.shown = CONFIG.PAGE; savePrefs(); renderSoon(); }
 function resetFilters() { S.min = CONFIG.BUDGET[0]; S.max = CONFIG.BUDGET[1]; S.area = "all"; S.months = CONFIG.PERIOD; S.q = ""; S.year = "0"; S.sort = "recent"; $("q").value = ""; $("sort").value = "recent"; $("yearF").value = "0"; S.region = "all"; savePrefs(); render(); }
 
 function bind() {
@@ -1020,8 +1035,9 @@ function bind() {
     if (e.key === "Escape") { if (!$("copyWrap").classList.contains("hide")) closeCopy(); else if (!$("sheetWrap").classList.contains("hide")) closeSheet(); return; }
     if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-open]")) { e.preventDefault(); openSheet(e.target.dataset.open); }
   });
-  $("bMin").addEventListener("input", e => setBudget(+e.target.value, S.max));
-  $("bMax").addEventListener("input", e => setBudget(S.min, +e.target.value));
+  $("bMin").addEventListener("input", e => { S.dragging = true; setBudget(+e.target.value, S.max); });
+  $("bMax").addEventListener("input", e => { S.dragging = true; setBudget(S.min, +e.target.value); });
+  ["bMin", "bMax"].forEach(id => $(id).addEventListener("change", () => { S.dragging = false; render(); }));
   let qt; $("q").addEventListener("input", e => { S.q = e.target.value; S.shown = CONFIG.PAGE; clearTimeout(qt); qt = setTimeout(render, 140); });
   $("q").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
   $("sort").addEventListener("change", e => { S.sort = e.target.value; render(); });
