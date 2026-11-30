@@ -1,0 +1,16 @@
+{
+  "name": "부동산 레이더 — 15~25억 아파트",
+  "short_name": "부동산 레이더",
+  "description": "서판교·정자·대장·광교·판교·분당·수지·강남권 아파트 실거래 레이더",
+  "lang": "ko",
+  "start_url": "./index.html#radar",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1a0f1f",
+  "theme_color": "#1a0f1f",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
