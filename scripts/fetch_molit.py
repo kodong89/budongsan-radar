@@ -33,7 +33,7 @@ LAWD_CODES = {
 }
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "data", "trades.json")
-FIELDS = ["d", "sgg", "umd", "apt", "jibun", "area", "floor", "price", "by", "gbn"]
+FIELDS = ["d", "sgg", "umd", "apt", "jibun", "area", "floor", "price", "by", "gbn", "rg"]
 
 
 def service_key() -> str:
@@ -82,6 +82,17 @@ def txt(item: ET.Element, tag: str) -> str:
     return (item.findtext(tag) or "").strip()
 
 
+def norm_date(raw: str) -> str:
+    """등기일자: '24.05.20' / '2024-05-20' / '20240520' → '2024-05-20', 없으면 ''"""
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 6:
+        digits = "20" + digits
+    if len(digits) != 8:
+        return ""
+    y, m, d = digits[:4], digits[4:6], digits[6:]
+    return f"{y}-{m}-{d}" if 1 <= int(m) <= 12 and 1 <= int(d) <= 31 else ""
+
+
 def parse_items(root: ET.Element, lawd: str):
     for it in root.iter("item"):
         if txt(it, "cdealType"):           # 해제(취소)된 거래 제외
@@ -105,6 +116,7 @@ def parse_items(root: ET.Element, lawd: str):
             "price": price,
             "by": int(by) if by.isdigit() else None,
             "gbn": txt(it, "dealingGbn"),
+            "rg": norm_date(txt(it, "rgstDate")),  # 소유권이전 등기일 (등기 전이면 빈 값)
         }
 
 

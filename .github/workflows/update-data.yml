@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "17 21 * * *"   # 매일 06:17 KST (UTC 21:17)
   workflow_dispatch: {}      # Actions 탭에서 수동 실행
+  push:                      # 수집 스크립트를 고치면 바로 다시 수집
+    branches: [main]
+    paths:
+      - "scripts/fetch_molit.py"
+      - ".github/workflows/update-data.yml"
 
 permissions:
   contents: write
