@@ -399,7 +399,7 @@ body.lock{overflow:hidden}
         <ol class="steps">
           <li>공공데이터포털에서 <b>국토교통부_아파트 매매 실거래가 자료</b> 활용신청 → 일반 인증키 발급</li>
           <li>함께 받은 프로젝트를 GitHub 저장소에 올리고, Settings → Secrets에 <code>MOLIT_SERVICE_KEY</code> 등록</li>
-          <li>Actions의 <b>Update apartment trades</b>를 한 번 실행 → 이후 매일 아침 6시경 자동 갱신</li>
+          <li>Actions의 <b>Update apartment trades</b>를 한 번 실행 → 이후 하루 3번(06·12·18시경) 자동 갱신</li>
           <li>Settings → Pages에서 <code>/docs</code> 폴더를 게시 → 그 주소를 사파리로 열고 <b>공유 → 홈 화면에 추가</b></li>
         </ol>
         <p class="note">인증키는 GitHub 서버에서만 쓰이고 브라우저에는 노출되지 않습니다. 앱은 같은 주소의 <code>data/trades.json</code>만 읽습니다.</p>

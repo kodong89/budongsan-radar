@@ -5,7 +5,7 @@
 ## 구조
 
 ```
-GitHub Actions (매일 06:17 KST)
+GitHub Actions (매일 06:17 · 12:47 · 18:17 KST)
   └─ scripts/fetch_molit.py ── 국토교통부 실거래가 API ──▶ docs/data/trades.json
 GitHub Pages (/docs)
   └─ index.html ── 같은 주소의 data/trades.json을 읽음 ──▶ 화면
