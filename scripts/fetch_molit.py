@@ -18,7 +18,9 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))
 
 ENDPOINT = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade"
 
@@ -47,7 +49,7 @@ def service_key() -> str:
 
 
 def months_back(n: int):
-    today = date.today()
+    today = datetime.now(KST).date()
     y, m = today.year, today.month
     out = []
     for _ in range(n):
@@ -123,7 +125,7 @@ def parse_items(root: ET.Element, lawd: str):
 
 def main():
     key = service_key()
-    n_months = int(os.environ.get("MONTHS", "36"))
+    n_months = int(os.environ.get("MONTHS", "36")) + 1   # 이번 달(신고 진행 중) + 직전 N개월
     lo = int(os.environ.get("MIN_MANWON", "100000"))
     hi = int(os.environ.get("MAX_MANWON", "350000"))
 
@@ -167,7 +169,7 @@ def main():
     payload = {
         "schema": 1,
         "source": "국토교통부 아파트 매매 실거래가 (공공데이터포털 RTMSDataSvcAptTrade)",
-        "generatedAt": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "generatedAt": datetime.now(KST).isoformat(timespec="seconds"),
         "params": {"months": n_months, "minManwon": lo, "maxManwon": hi, "lawd": list(LAWD_CODES)},
         "fields": FIELDS,
         "rows": rows,
