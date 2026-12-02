@@ -18,6 +18,7 @@
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -58,15 +59,26 @@ def eok(manwon):
 def send(token, chat, text):
     data = urllib.parse.urlencode({"chat_id": chat, "text": text, "disable_web_page_preview": "true"}).encode()
     req = urllib.request.Request(f"{API}/bot{token}/sendMessage", data=data)
-    with urllib.request.urlopen(req, timeout=20) as r:
-        res = json.loads(r.read())
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            res = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        desc = e.read().decode("utf-8", "replace")
+        hint = ""
+        if "chat not found" in desc:
+            hint = " → 봇과 대화를 먼저 시작(START)했는지, TELEGRAM_CHAT_ID가 숫자만 정확히 들어갔는지 확인하세요."
+        elif "Unauthorized" in desc:
+            hint = " → TELEGRAM_BOT_TOKEN이 틀렸습니다."
+        elif "bot was blocked" in desc:
+            hint = " → 텔레그램에서 봇을 차단 해제하세요."
+        raise RuntimeError(f"텔레그램 오류 {e.code}: {desc}{hint}") from None
     if not res.get("ok"):
         raise RuntimeError(res)
 
 
 def main():
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip().strip('"').strip("'").replace("Id:", "").replace("ID:", "").strip()
     if not token or not chat:
         print("텔레그램 설정(TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)이 없어 알림을 건너뜁니다.")
         return
