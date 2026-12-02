@@ -34,6 +34,9 @@ LAWD_CODES = {
     "11710": "서울 송파구",
 }
 
+# 알림 감시 지역(서판교·동판교·정자동)은 가격과 상관없이 모든 거래를 저장
+ALL_PRICE_DONGS = {("41135", d) for d in ("판교동", "운중동", "하산운동", "삼평동", "백현동", "정자동")}
+
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "data", "trades.json")
 FIELDS = ["d", "sgg", "umd", "apt", "jibun", "area", "floor", "price", "by", "gbn", "rg", "bd"]
 
@@ -146,7 +149,8 @@ def main():
                 for t in items:
                     # 가격 범위 안 거래 + 84㎡대(80~86㎡)는 가격과 무관하게 모두 (지역별 실제 시세 계산용)
                     is84 = 80 <= t["area"] <= 86
-                    if not t["apt"] or not (lo <= t["price"] <= hi or is84):
+                    watched = (t["sgg"], t["umd"]) in ALL_PRICE_DONGS
+                    if not t["apt"] or not (lo <= t["price"] <= hi or is84 or watched):
                         continue
                     k = (t["d"], t["sgg"], t["umd"], t["apt"], t["jibun"], t["area"], t["floor"], t["price"])
                     if k in seen:

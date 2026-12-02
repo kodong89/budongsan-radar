@@ -49,12 +49,14 @@ jobs:
         run: python scripts/fetch_molit.py
 
       - name: Telegram alert for new trades
+        # 코드 수정으로 도는 실행은 수집 범위가 바뀌어 '새 거래'가 잘못 잡힐 수 있어 알림 생략 (테스트는 수동 실행으로)
+        if: github.event_name != 'push'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ALERT_ZONES: "seopangyo,dongpangyo,jeongja"
-          ALERT_MIN_MANWON: "150000"
-          ALERT_MAX_MANWON: "250000"
+          ALERT_MIN_MANWON: "0"     # 0 = 가격 제한 없음
+          ALERT_MAX_MANWON: "0"
           SITE_URL: "https://kodong89.github.io/budongsan-radar/"
           TEST_ALERT: ${{ github.event.inputs.test_alert }}
         run: python scripts/notify_new.py

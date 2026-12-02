@@ -10,8 +10,8 @@
   TELEGRAM_CHAT_ID     받을 채팅 ID
   PREV                 직전 trades.json 경로 (기본 /tmp/prev_trades.json)
   ALERT_ZONES          감시 권역 (기본 "seopangyo,dongpangyo,jeongja")
-  ALERT_MIN_MANWON     최저가, 만원 (기본 150000 = 15억)
-  ALERT_MAX_MANWON     최고가, 만원 (기본 250000 = 25억)
+  ALERT_MIN_MANWON     최저가, 만원 (기본 0 = 제한 없음)
+  ALERT_MAX_MANWON     최고가, 만원 (기본 0 = 제한 없음)
   ALERT_SKIP_DIRECT    "1"이면 직거래 제외 (기본 1)
   SITE_URL             메시지에 붙일 웹앱 주소
 """
@@ -83,7 +83,7 @@ def main():
         print("텔레그램 설정(TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)이 없어 알림을 건너뜁니다.")
         return
     if os.environ.get("TEST_ALERT", "").lower() == "true":
-        send(token, chat, "🏠 부동산 레이더 알림 연결 완료!\n서판교·동판교·정자동에 15~25억 새 실거래가 신고되면 여기로 알려드립니다.")
+        send(token, chat, "🏠 부동산 레이더 알림 연결 완료!\n서판교·동판교·정자동에 새 실거래가 신고되면 가격과 상관없이 여기로 알려드립니다.")
         print("테스트 메시지 보냄")
     prev_path = os.environ.get("PREV", "/tmp/prev_trades.json")
     if not os.path.exists(prev_path):
@@ -91,8 +91,8 @@ def main():
         return
 
     zones = [z.strip() for z in os.environ.get("ALERT_ZONES", "seopangyo,dongpangyo,jeongja").split(",") if z.strip() in ZONES]
-    lo = int(os.environ.get("ALERT_MIN_MANWON", "150000"))
-    hi = int(os.environ.get("ALERT_MAX_MANWON", "250000"))
+    lo = int(os.environ.get("ALERT_MIN_MANWON", "0") or 0)
+    hi = int(os.environ.get("ALERT_MAX_MANWON", "0") or 0) or 10**9
     skip_direct = os.environ.get("ALERT_SKIP_DIRECT", "1") == "1"
     site = os.environ.get("SITE_URL", "").strip()
 
@@ -120,7 +120,8 @@ def main():
 
     order = {ZONES[z][0]: i for i, z in enumerate(zones)}
     new.sort(key=lambda x: (order.get(x[0], 9), x[1]["d"]), reverse=False)
-    lines = [f"🏠 새 실거래 {len(new)}건 ({eok(lo)}~{eok(hi)})"]
+    rng = "" if lo <= 0 and hi >= 10**9 else f" ({eok(lo)}~{eok(hi)})"
+    lines = [f"🏠 새 실거래 {len(new)}건{rng}"]
     cur = None
     for label, t in new[:MAX_LINES]:
         if label != cur:
