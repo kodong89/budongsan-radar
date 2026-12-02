@@ -334,7 +334,7 @@ body.lock{overflow:hidden}
 
   <!-- ===== 지역 비교 ===== -->
   <section class="view" id="v-compare" aria-labelledby="h-compare">
-    <h1 id="h-compare">8개 권역, 지금 시세와 내 예산</h1>
+    <h1 id="h-compare">9개 권역, 지금 시세와 내 예산</h1>
     <p class="lede" id="cmpLede">—</p>
     <div class="grid2">
       <div class="card">
@@ -520,6 +520,7 @@ const SGG = { "41135": "성남 분당구", "41117": "수원 영통구", "41465":
 const REGIONS = [
   { id: "all",       label: "전체" },
   { id: "seopangyo", label: "서판교",     sgg: ["41135"], dongs: ["판교동", "운중동", "하산운동"] },
+  { id: "dongpangyo", label: "동판교",    sgg: ["41135"], dongs: ["삼평동", "백현동"] },
   { id: "jeongja",   label: "정자동",     sgg: ["41135"], dongs: ["정자동"] },
   { id: "daejang",   label: "대장동",     sgg: ["41135"], dongs: ["대장동"] },
   { id: "gwanggyo",  label: "광교",       sgg: ["41117"], dongs: ["이의동", "원천동", "하동"] },
@@ -766,7 +767,7 @@ function render() {
 function renderRadar() {
   const all = base(), inB = all.filter(inBudget);
   const rl = RLABEL[S.region];
-  $("lede").textContent = `${S.region === "all" ? "8개 권역" : rl} · 아파트 · ${periodText()} · ${S.min}~${S.max}억${S.noDirect ? " · 직거래 제외" : ""}${S.regOnly ? " · 등기 완료만" : ""}`;
+  $("lede").textContent = `${S.region === "all" ? "9개 권역" : rl} · 아파트 · ${periodText()} · ${S.min}~${S.max}억${S.noDirect ? " · 직거래 제외" : ""}${S.regOnly ? " · 등기 완료만" : ""}`;
   $("sampleNote").classList.toggle("hide", S.meta.kind !== "demo");
   $("budLbl").textContent = `${S.min}억 ~ ${S.max}억`;
   const lo = (S.min - 10) / 25 * 100, hi = (S.max - 10) / 25 * 100;
@@ -933,7 +934,7 @@ function renderCompare() {
 
 /* ===================================================================== 렌더: 관심·알림 */
 function renderWatch() {
-  $("rRegion").innerHTML = REGIONS.map(r => `<option value="${r.id}">${esc(r.id === "all" ? "전체 8개 권역" : r.label)}</option>`).join("");
+  $("rRegion").innerHTML = REGIONS.map(r => `<option value="${r.id}">${esc(r.id === "all" ? "전체 9개 권역" : r.label)}</option>`).join("");
   const recent = S.trades.filter(t => inPeriod(t) && inKind(t));
   $("rules").innerHTML = rules.length ? rules.map(r => {
     const m = recent.filter(t => inRegion(t, r.region) && t.p <= r.max && supplyPy(t.area) >= r.py);
@@ -967,7 +968,7 @@ function renderData() {
     k === "file" ? `업로드한 파일(${S.meta.source})을 쓰는 중입니다. ${S.trades.length.toLocaleString()}건.` :
     "지금은 예시 데이터입니다(실제 거래 아님). 아래 두 방법 중 하나로 실제 데이터를 연결하세요.";
   const dates = S.trades.map(t => t.d).sort();
-  const rowsT = [["소스", k === "live" ? "국토교통부 아파트 매매 실거래가 (GitHub Actions)" : k === "file" ? "업로드 파일 · " + S.meta.source : "예시 데이터 (실제 거래 아님)"], ["거래 수", S.trades.length.toLocaleString() + "건"], ["단지 수", KEYMAP.size.toLocaleString() + "곳"], ["거래 기간", dates.length ? `${dates[0]} ~ ${dates[dates.length - 1]}` : "–"], ["8개 권역 밖 거래", S.trades.filter(t => !t.zones.length).length.toLocaleString() + "건 (표시 안 함)"], ["직거래", S.trades.filter(t => t.gbn === "직거래").length.toLocaleString() + "건"], ["등기 완료", S.trades.some(t => t.rg) ? S.trades.filter(t => t.rg).length.toLocaleString() + "건" : "등기일자 정보 없음 (다음 갱신부터 수집)"]];
+  const rowsT = [["소스", k === "live" ? "국토교통부 아파트 매매 실거래가 (GitHub Actions)" : k === "file" ? "업로드 파일 · " + S.meta.source : "예시 데이터 (실제 거래 아님)"], ["거래 수", S.trades.length.toLocaleString() + "건"], ["단지 수", KEYMAP.size.toLocaleString() + "곳"], ["거래 기간", dates.length ? `${dates[0]} ~ ${dates[dates.length - 1]}` : "–"], ["9개 권역 밖 거래", S.trades.filter(t => !t.zones.length).length.toLocaleString() + "건 (표시 안 함)"], ["직거래", S.trades.filter(t => t.gbn === "직거래").length.toLocaleString() + "건"], ["등기 완료", S.trades.some(t => t.rg) ? S.trades.filter(t => t.rg).length.toLocaleString() + "건" : "등기일자 정보 없음 (다음 갱신부터 수집)"]];
   $("dataTable").innerHTML = rowsT.map(([a, b]) => `<tr><td class="faint" style="white-space:nowrap">${esc(a)}</td><td>${esc(b)}</td></tr>`).join("");
   $("regionTable").innerHTML = `<thead><tr><th>권역</th><th>시군구(코드)</th><th>법정동</th></tr></thead><tbody>` + ZONES.map(z => `<tr><td style="white-space:nowrap;font-weight:600">${esc(z.label)}</td><td>${z.sgg.map(c => `${esc(SGG[c])} (${c})`).join(", ")}</td><td>${z.dongs ? esc(z.dongs.join(", ")) : "전체"}</td></tr>`).join("") + "</tbody>";
 }
@@ -1232,7 +1233,7 @@ function bind() {
         try { localStorage.setItem("radar:upload", JSON.stringify(toCompact(trades, S.meta))); localStorage.setItem("radar:uploadName", JSON.stringify(file.name.slice(0, 40))); } catch (e) { /* 용량 초과 시 이번 세션만 */ }
         const inZ = trades.filter(t => t.zones.length).length;
         S.region = "all"; S.shown = CONFIG.PAGE;
-        toast(`${trades.length.toLocaleString()}건 중 8개 권역 ${inZ.toLocaleString()}건을 반영했습니다`);
+        toast(`${trades.length.toLocaleString()}건 중 9개 권역 ${inZ.toLocaleString()}건을 반영했습니다`);
         go("radar");
       } catch (err) { toast("가져오기 실패: " + err.message); }
       $("file").value = "";

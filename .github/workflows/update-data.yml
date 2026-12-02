@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - "scripts/fetch_molit.py"
+      - "scripts/notify_new.py"
       - ".github/workflows/update-data.yml"
 
 permissions:
@@ -31,6 +32,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Keep previous data for comparison
+        run: cp docs/data/trades.json /tmp/prev_trades.json 2>/dev/null || true
+
       - name: Fetch MOLIT trades
         env:
           MOLIT_SERVICE_KEY: ${{ secrets.MOLIT_SERVICE_KEY }}
@@ -38,6 +42,16 @@ jobs:
           MIN_MANWON: "100000"
           MAX_MANWON: "350000"
         run: python scripts/fetch_molit.py
+
+      - name: Telegram alert for new trades
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALERT_ZONES: "seopangyo,dongpangyo,jeongja"
+          ALERT_MIN_MANWON: "150000"
+          ALERT_MAX_MANWON: "250000"
+          SITE_URL: "https://kodong89.github.io/budongsan-radar/"
+        run: python scripts/notify_new.py
 
       - name: Commit if changed
         run: |
