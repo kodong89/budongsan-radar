@@ -6,7 +6,12 @@ on:
     - cron: "17 21 * * *"
     - cron: "47 3 * * *"
     - cron: "17 9 * * *"
-  workflow_dispatch: {}      # Actions 탭에서 수동 실행
+  workflow_dispatch:         # Actions 탭에서 수동 실행
+    inputs:
+      test_alert:
+        description: "텔레그램 연결 테스트 메시지 보내기"
+        type: boolean
+        default: false
   push:                      # 수집 스크립트를 고치면 바로 다시 수집
     branches: [main]
     paths:
@@ -51,6 +56,7 @@ jobs:
           ALERT_MIN_MANWON: "150000"
           ALERT_MAX_MANWON: "250000"
           SITE_URL: "https://kodong89.github.io/budongsan-radar/"
+          TEST_ALERT: ${{ github.event.inputs.test_alert }}
         run: python scripts/notify_new.py
 
       - name: Commit if changed

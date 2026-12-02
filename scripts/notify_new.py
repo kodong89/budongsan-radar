@@ -70,6 +70,9 @@ def main():
     if not token or not chat:
         print("텔레그램 설정(TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)이 없어 알림을 건너뜁니다.")
         return
+    if os.environ.get("TEST_ALERT", "").lower() == "true":
+        send(token, chat, "🏠 부동산 레이더 알림 연결 완료!\n서판교·동판교·정자동에 15~25억 새 실거래가 신고되면 여기로 알려드립니다.")
+        print("테스트 메시지 보냄")
     prev_path = os.environ.get("PREV", "/tmp/prev_trades.json")
     if not os.path.exists(prev_path):
         print("직전 데이터가 없어 비교하지 않습니다 (첫 실행).")
