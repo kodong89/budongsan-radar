@@ -2,10 +2,12 @@ name: Update apartment trades
 
 on:
   schedule:
-    # GitHub 예약 실행은 붐빌 때 가끔 건너뛰므로 하루 3번 시도 (KST 06:17 · 12:47 · 18:17)
-    - cron: "17 21 * * *"
+    # 하루 3번 (KST 06:17 · 12:47 · 18:17): 평소엔 최근 4개월만 다시 받음
+    - cron: "17 21 * * 0-5"
     - cron: "47 3 * * *"
     - cron: "17 9 * * *"
+    # 일요일 06:17 KST: 3년치 전체를 다시 받아 오래된 거래의 등기·동·해제 변동 반영
+    - cron: "17 21 * * 6"
   workflow_dispatch:         # Actions 탭에서 수동 실행
     inputs:
       test_alert:
@@ -29,7 +31,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -46,6 +48,8 @@ jobs:
           MONTHS: "36"   # 최근 3년
           MIN_MANWON: "100000"
           MAX_MANWON: "350000"
+          # 일요일 예약 실행·수동 실행·코드 수정 시에는 전체, 그 외에는 최근 4개월만
+          FULL: ${{ github.event_name != 'schedule' || github.event.schedule == '17 21 * * 6' }}
         run: python scripts/fetch_molit.py
 
       - name: Telegram alert for new trades

@@ -9,6 +9,8 @@ docs/data/trades.json (부동산 레이더 압축 형식)으로 저장합니다.
     MONTHS             받아올 개월 수 (기본 36 = 3년)
     MIN_MANWON         저장할 최저 거래가, 만원 (기본 100000 = 10억)
     MAX_MANWON         저장할 최고 거래가, 만원 (기본 350000 = 35억)
+    FULL               "true"면 전체 기간을 다시 받음, 아니면 최근 RECENT_MONTHS개월만 받고 나머지는 기존 데이터 유지
+    RECENT_MONTHS      평소 다시 받을 최근 개월 수 (기본 4 — 신고·해제·등기 변동이 몰리는 기간)
 - 로컬 실행:  MOLIT_SERVICE_KEY=... python scripts/fetch_molit.py
 """
 import json
@@ -67,9 +69,9 @@ def fetch_page(key: str, lawd: str, ymd: str, page: int, rows: int = 1000) -> ET
     q = urllib.parse.urlencode({"serviceKey": key, "LAWD_CD": lawd, "DEAL_YMD": ymd, "pageNo": page, "numOfRows": rows})
     req = urllib.request.Request(f"{ENDPOINT}?{q}", headers={"User-Agent": "budongsan-radar/1.0"})
     last_err = None
-    for attempt in range(4):
+    for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=40) as r:
+            with urllib.request.urlopen(req, timeout=25) as r:
                 body = r.read()
             root = ET.fromstring(body)
             code = (root.findtext(".//resultCode") or "").strip()
@@ -126,62 +128,100 @@ def parse_items(root: ET.Element, lawd: str):
         }
 
 
+def ym_dash(ymd: str) -> str:
+    return f"{ymd[:4]}-{ymd[4:]}"
+
+
+def load_previous():
+    try:
+        with open(OUT, encoding="utf-8") as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        return []
+    fields = j.get("fields", [])
+    return [[dict(zip(fields, r)).get(f, "") for f in FIELDS] for r in j.get("rows", [])]
+
+
 def main():
     key = service_key()
     n_months = int(os.environ.get("MONTHS", "36")) + 1   # 이번 달(신고 진행 중) + 직전 N개월
     lo = int(os.environ.get("MIN_MANWON", "100000"))
     hi = int(os.environ.get("MAX_MANWON", "350000"))
+    window = months_back(n_months)                        # 보관할 전체 기간 (최신 → 과거)
+    previous = load_previous()
+    full = os.environ.get("FULL", "").lower() == "true" or not previous
+    targets = window if full else window[: int(os.environ.get("RECENT_MONTHS", "4"))]
+    print(f"모드: {'전체' if full else '최근'} {len(targets)}개월 × {len(LAWD_CODES)}개 시군구", flush=True)
 
-    rows, seen, calls, failures = [], set(), 0, []
-    for lawd, name in LAWD_CODES.items():
-        for ymd in months_back(n_months):
-            page, got = 1, 0
+    fetched, ok, calls, failures, streak = {}, set(), 0, [], 0
+    jobs = [(lawd, name, ymd) for lawd, name in LAWD_CODES.items() for ymd in targets]
+    for lawd, name, ymd in jobs:
+        if True:
+            page, got, part = 1, 0, []
+            success = True
             while True:
                 try:
                     root = fetch_page(key, lawd, ymd, page)
+                    streak = 0
                 except RuntimeError as e:
                     failures.append(str(e))
+                    streak += 1
+                    success = False
                     break
                 calls += 1
                 total = int(root.findtext(".//totalCount") or 0)
-                items = list(parse_items(root, lawd))
                 n_items = len(root.findall(".//item"))
-                for t in items:
+                for t in parse_items(root, lawd):
                     # 가격 범위 안 거래 + 84㎡대(80~86㎡)는 가격과 무관하게 모두 (지역별 실제 시세 계산용)
                     is84 = 80 <= t["area"] <= 86
                     watched = (t["sgg"], t["umd"]) in ALL_PRICE_DONGS
-                    if not t["apt"] or not (lo <= t["price"] <= hi or is84 or watched):
-                        continue
-                    k = (t["d"], t["sgg"], t["umd"], t["apt"], t["jibun"], t["area"], t["floor"], t["price"])
-                    if k in seen:
-                        continue
-                    seen.add(k)
-                    rows.append([t[f] for f in FIELDS])
+                    if t["apt"] and (lo <= t["price"] <= hi or is84 or watched):
+                        part.append([t[f] for f in FIELDS])
                 got += n_items
                 if n_items == 0 or got >= total:
                     break
                 page += 1
                 time.sleep(0.15)
-            print(f"{name} {ymd}: 누적 {len(rows):,}건", flush=True)
+            if success:
+                ok.add((lawd, ymd_dash := ym_dash(ymd)))
+                fetched.setdefault((lawd, ymd_dash), []).extend(part)
+            print(f"{name} {ymd}: {'실패' if not success else f'{len(part):,}건'}", flush=True)
+            # 국토부 서버가 응답하지 않으면 오래 기다리지 말고 기존 데이터를 그대로 둔 채 종료
+            if streak >= 3 and not ok:
+                print("국토부 API가 응답하지 않아 이번 갱신을 건너뜁니다 (기존 데이터 유지).\n" + "\n".join(failures[:3]), file=sys.stderr)
+                return
+            if streak >= 6:   # 도중에 서버가 멈춤 → 받은 것까지만 반영하고 나머지는 기존 데이터 유지
+                print("국토부 API가 도중에 응답을 멈춰 남은 요청을 건너뜁니다.", file=sys.stderr)
+                break
 
-    if failures and not rows:
-        sys.exit("모든 호출이 실패했습니다:\n" + "\n".join(failures[:10]))
+    # 합치기: 이번에 성공한 (시군구, 월)은 새 데이터로 교체, 실패했거나 받지 않은 달은 기존 데이터 유지
+    oldest = ym_dash(window[-1])
+    I_D, I_SGG = FIELDS.index("d"), FIELDS.index("sgg")
+    rows = [r for r in previous if str(r[I_D])[:7] >= oldest and (str(r[I_SGG]), str(r[I_D])[:7]) not in ok]
+    for part in fetched.values():
+        rows.extend(part)
+    seen, merged = set(), []
+    for r in rows:
+        k = tuple(r[FIELDS.index(f)] for f in ("d", "sgg", "umd", "apt", "jibun", "area", "floor", "price"))
+        if k not in seen:
+            seen.add(k)
+            merged.append(r)
     if failures:
-        print(f"경고: {len(failures)}건 호출 실패 (나머지는 저장)\n" + "\n".join(failures[:5]), file=sys.stderr)
+        print(f"경고: {len(failures)}건 호출 실패 — 해당 달은 기존 데이터 유지\n" + "\n".join(failures[:5]), file=sys.stderr)
 
-    rows.sort(key=lambda r: r[0], reverse=True)
+    merged.sort(key=lambda r: r[I_D], reverse=True)
     payload = {
         "schema": 1,
         "source": "국토교통부 아파트 매매 실거래가 (공공데이터포털 RTMSDataSvcAptTrade)",
         "generatedAt": datetime.now(KST).isoformat(timespec="seconds"),
-        "params": {"months": n_months, "minManwon": lo, "maxManwon": hi, "lawd": list(LAWD_CODES)},
+        "params": {"months": n_months, "minManwon": lo, "maxManwon": hi, "lawd": list(LAWD_CODES), "mode": "full" if full else "recent"},
         "fields": FIELDS,
-        "rows": rows,
+        "rows": merged,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"저장: {os.path.relpath(OUT)} — {len(rows):,}건, API 호출 {calls}회")
+    print(f"저장: {os.path.relpath(OUT)} — {len(merged):,}건, API 호출 {calls}회, 실패 {len(failures)}회")
 
 
 if __name__ == "__main__":
